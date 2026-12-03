@@ -31,7 +31,9 @@ function connect(){
     onMsg(m){
       if(!m||typeof m!=='object')return;
       if(m.t==='who'){players=m.players;if(!pid)render();}
-      if(m.t==='s'){st=m;render();}
+      if(m.t==='s'){const was=st;st=m;render();
+        if(m.phase==='reveal'&&m.ok&&!(was&&was.phase==='reveal'&&was.n===m.n))G40.confetti(50);
+        if(m.phase==='end'&&!(was&&was.phase==='end'))G40.confetti(90);}
     },
   });
 }
@@ -43,27 +45,27 @@ function vote(v){
   try{navigator.vibrate&&navigator.vibrate(30);}catch(e){}
 }
 const bar=()=>`<div class="pbar"><span><span class="dot ${online?'ok':''}"></span>${online?'Kapcsolódva':'Kapcsolódás…'}</span><span>${pid?esc(nameOf(pid))+' · '+(st?st.score:0)+' pont':''}</span></div>`;
-const foot=()=>pid?`<button class="muted" style="color:#fff;opacity:.6;text-decoration:underline;margin-top:auto;padding:12px" data-act="switch">Nem ${esc(nameOf(pid))} vagy? Névváltás</button>`:'';
+const foot=()=>pid?`<button class="pfoot" data-act="switch">Nem ${esc(nameOf(pid))} vagy? Névváltás</button>`:'';
 
 function render(){
   const app=document.getElementById('app');
   if(!room){app.innerHTML=`<div class="big">Hiányzik a játékkód</div><p>Olvasd be újra a tévén látható QR-kódot.</p>`;return;}
   if(!pid){
-    app.innerHTML=bar()+`<div class="big">Ki vagy te?</div><p style="margin:0;opacity:.85">Érintsd meg a saját nevedet.</p>
+    app.innerHTML=bar()+`<div class="lockup sm"><span class="nm">Gábor</span><span class="n40">40</span></div><div class="big">Ki vagy te?</div><p style="margin:0;opacity:.85">Érintsd meg a saját nevedet.</p>
       <div class="names">${PLAYERS.map(p=>`<button data-act="pick" data-v="${p.id}">${esc(p.name)}</button>`).join('')}</div>`;
     return;
   }
   if(!st){app.innerHTML=bar()+`<div class="big">Egy pillanat…</div><p style="opacity:.85">Kapcsolódás a tévéhez.</p>`+foot();return;}
   let h=bar();
   if(st.phase==='lobby')h+=`<div class="big">Szia, ${esc(nameOf(pid))}!</div><div class="pnote">Csatlakoztál. A játék hamarosan indul, ezt a képernyőt hagyd nyitva.</div>`;
-  else if(st.phase==='chapter')h+=`<p class="eyebrow" style="color:#fff;opacity:.7">${st.n} / ${st.total}</p><div class="big" style="text-transform:capitalize">${esc(st.ch||'Új fejezet')}</div><div class="pnote">Mindjárt jön a következő kérdés.</div>`;
-  else if(st.phase==='end')h+=`<div class="big">Vége!</div><div class="res neu">Összesen: ${st.score} pont</div><div class="pnote">Boldog 40-et, Gábor!</div>`;
+  else if(st.phase==='chapter')h+=`<p class="eyebrow">${st.n}. kérdés jön a ${st.total}-ből</p><div class="big" style="text-transform:uppercase;font-size:72px">${esc(st.ch||'Új fejezet')}</div><div class="pnote">Mindjárt jön a következő kérdés.</div>`;
+  else if(st.phase==='end')h+=`<div class="lockup sm"><span class="nm">Gábor</span><span class="n40">40</span></div><div class="big">Vége!</div><div class="res neu">Összesen: ${st.score} pont</div>`;
   else h+=question();
   app.innerHTML=h+foot();
 }
 function question(){
   const q=st.q,reveal=st.phase==='reveal',role=st.role;
-  let h=`<p class="eyebrow" style="color:#fff;opacity:.7;margin:0">${st.n} / ${st.total}</p><div class="ptext">${esc(q.text)}</div>`;
+  let h=`<p class="eyebrow">${st.n}. kérdés a ${st.total}-ből</p><div class="ptext">${esc(q.text)}</div>`;
   const can=!reveal&&q.opts&&(role==='tip'||role==='secret');
   if(role==='secret'&&!reveal)h+=`<div class="pnote">${q.kind==='gabor'?'Te választasz titokban, a többiek azt tippelik.':'Te vagy a mesélő: jelöld meg a helyes választ, a többiek ezt tippelik.'}</div>`;
   if(role==='teller'&&!reveal)h+=`<div class="pnote">Te vagy a mesélő, te nem tippelsz. Figyeld, mit választanak a többiek.</div>`;

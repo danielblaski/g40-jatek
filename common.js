@@ -82,6 +82,25 @@
     return { send: (m) => { if (conn && conn.open) conn.send(m); } };
   };
 
+  /* Konfetti: 1,6 mp, utána eltűnik. */
+  G.confetti = function (n) {
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const cols = ['#ffd23f', '#ff2e88', '#ff6a3a', '#2f7bff', '#16b17a', '#fff6e2'];
+    const box = document.createElement('div'); box.className = 'confetti';
+    for (let i = 0; i < (n || 60); i++) {
+      const e = document.createElement('i');
+      e.style.left = Math.random() * 100 + '%';
+      e.style.background = cols[i % cols.length];
+      e.style.setProperty('--dx', (Math.random() * 240 - 120) + 'px');
+      e.style.setProperty('--rot', (Math.random() * 1080 - 540) + 'deg');
+      e.style.setProperty('--t', (1.4 + Math.random() * 1.6) + 's');
+      e.style.setProperty('--dl', (Math.random() * 0.5) + 's');
+      box.appendChild(e);
+    }
+    document.body.appendChild(box);
+    setTimeout(() => box.remove(), 4000);
+  };
+
   G.norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
   G.esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   G.playerByName = (n) => { const k = G.norm(n); return k ? G.PLAYERS.find((p) => G.norm(p.name) === k || (p.alias && G.norm(p.alias) === k)) : undefined; };
