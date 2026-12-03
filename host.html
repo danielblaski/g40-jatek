@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:,">
+<title>G40 – tévés képernyő</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="top" id="top"></div>
+<main id="app"></main>
+<script src="vendor/peerjs.min.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="common.js"></script>
+<script src="game.js"></script>
+<script>
+/* Tévés (házigazda) oldal: ezt nyitjuk meg az iPaden, és tükrözzük a tévére.
+   A játékállás az iPad böngészőjében van elmentve, a telefonok csak szavaznak. */
+const {PLAYERS,playerByName,esc}=G40, GM=GAME, L=G40.LETTERS;
+const KEY='g40-host-v1', MOCK=new URLSearchParams(location.search).get('mock')==='1';
+const rand=()=>{const a='abcdefghjkmnpqrstuvwxyz23456789';let s='';for(let i=0;i<5;i++)s+=a[Math.floor(Math.random()*a.length)];return s;};
+let S;
+try{S=JSON.parse(localStorage.getItem(KEY)||'null');}catch(e){S=null;}
+S=Object.assign({screen:'home',idx:0,phase:'chapter',votes:{},results:{},off:{},custom:null,room:rand()},S||{});
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
+save();
+
+const QS=()=>GM.playable(S.custom||GM.SAMPLE);
+let net={status:'indul',msg:''}, H=null, who={}, keyOf={}, timer=null, tLeft=0, armed=false;
+const connected=()=>Object.keys(keyOf);
+
+/* ---------- kapcsolat a telefonokkal ---------- */
+function startNet(){
+  H=G40.host(S.room,{
+    onOpen(){net={status:'ok',msg:''};render();},
+    onError(e){net={status:'bad',msg:e&&e.type==='unavailable-id'?'Ez a játékkód már fut egy másik lapon. Zárd be a másikat, vagy a Kezdőlapon kérj új kódot.':'Hálózati hiba: '+((e&&e.type)||e)};render();},
+    onJoin(k){H.send(k,whoMsg());},
+    onLeave(k){const pid=who[k];delete who[k];if(pid&&keyOf[pid]===k){delete keyOf[pid];render();}},
+    onMsg(k,m){onMsg(k,m);},
+  });
+}
+const whoMsg=()=>({t:'who',players:PLAYERS.map(p=>({id:p.id,name:p.name,on:!!keyOf[p.id]}))});
+function onMsg(k,m){
+  if(!m||typeof m!=='object')return;
+  if(m.t==='hello'){
+    const p=PLAYERS.find(x=>x.id===m.pid);
+    if(!p){H.send(k,whoMsg());return;}
+    who[k]=p.id;keyOf[p.id]=k;render();push();return;
+  }
+  const pid=who[k];if(!pid)return;
+  if(m.t==='vote'){
+    const qs=QS(),q=qs[S.idx];
+    const ok=S.screen==='play'&&q&&S.phase==='q'&&!S.results[q.id]&&GM.ready(q)&&q.kind!=='kihivas'&&Number.isInteger(m.v)&&m.v>=0&&m.v<4;
+    const role=ok&&roleOf(pid,q);
+    if(ok&&(role==='tip'||role==='secret')){(S.votes[q.id]=S.votes[q.id]||{})[pid]=m.v;save();render();push();}
+    else H.send(k,stateFor(pid));
+  }
+}
+function roleOf(pid,q){
+  if(S.off[pid])return 'off';
+  const r=GM.roles(q,S.off);
+  if(r.secret===pid)return 'secret';
+  if(r.teller&&r.teller.id===pid)return 'teller';
+  if(q.kind==='kihivas')return 'none';
+  return 'tip';
+}
+function stateFor(pid){
+  const qs=QS(),q=qs[S.idx],sc=GM.scoreboard(qs,S.results,S.off),base={t:'s',score:sc[pid]||0,off:!!S.off[pid],me:pid};
+  if(S.screen!=='play')return {...base,phase:'lobby'};
+  if(!q)return {...base,phase:'end'};
+  if(S.phase==='chapter')return {...base,phase:'chapter',ch:q.kor||'',n:S.idx+1,total:qs.length};
+  const r=GM.roles(q,S.off),votes=S.votes[q.id]||{},res=S.results[q.id];
+  const voters=r.tippers.map(p=>p.id).concat(r.secret?[r.secret]:[]);
+  const out={...base,phase:res?'reveal':'q',n:S.idx+1,total:qs.length,q:{text:q.text,opts:q.opts||null,kind:q.kind},role:roleOf(pid,q),
+    my:votes[pid]!=null?votes[pid]:null,done:voters.filter(id=>votes[id]!=null).length,need:voters.length,teller:r.teller?r.teller.name:(q.author||'')};
+  if(res){out.correct=res.correct;out.ok=(res.right||[]).includes(pid);out.delta=GM.pointsFor(pid,q,res,S.off);out.story=q.story||'';}
+  return out;
+}
+function push(){connected().forEach(pid=>H.send(keyOf[pid],stateFor(pid)));}
+
+/* ---------- megjelenítés ---------- */
+const phoneURL=()=>{const u=new URL('index.html',location.href);u.search='';u.searchParams.set('r',S.room);if(MOCK)u.searchParams.set('mock','1');return u.href;};
+function qrSvg(){try{const q=qrcode(0,'M');q.addData(phoneURL());q.make();return q.createSvgTag({scalable:true,margin:0});}catch(e){return '';}}
+function lbBlock(n){
+  const sc=GM.scoreboard(QS(),S.results,S.off),rows=PLAYERS.filter(p=>!S.off[p.id]||sc[p.id]).sort((a,b)=>sc[b.id]-sc[a.id]||PLAYERS.indexOf(a)-PLAYERS.indexOf(b));
+  const max=Math.max(1,...rows.map(p=>sc[p.id]));
+  return '<div class="lb">'+rows.slice(0,n||99).map((p,i)=>`<div class="r"><span>${i+1}.</span><span>${esc(p.name)}</span><span>${sc[p.id]}</span><div class="bar"><i style="width:${sc[p.id]/max*100}%"></i></div></div>`).join('')+'</div>';
+}
+function render(){
+  const qs=QS();
+  document.getElementById('top').innerHTML=`<div class="logo">G<span>40</span></div>`+
+    [['home','Kezdőlap'],['play','Játék'],['scores','Állás'],['content','Tartalom']].map(([k,t])=>`<button data-act="nav" data-v="${k}" class="${S.screen===k?'on':''}">${t}</button>`).join('')+
+    `<span class="net ${net.status==='ok'?'ok':net.status==='bad'?'bad':''}">${net.status==='ok'?connected().length+' telefon csatlakozva':net.status==='bad'?'nincs kapcsolat':'kapcsolódás…'}</span>`;
+  const app=document.getElementById('app');
+  if(S.screen==='home')app.innerHTML=home(qs);
+  else if(S.screen==='scores')app.innerHTML=`<div class="panel"><p class="eyebrow">Állás</p><h2 style="font-size:34px;margin:4px 0 16px">Ki hol tart</h2>${lbBlock()}</div>`;
+  else if(S.screen==='content')app.innerHTML=content(qs);
+  else app.innerHTML=S.idx>=qs.length?end():play(qs);
+  showTimer();
+  save();
+}
+function home(qs){
+  const started=S.idx>0||Object.keys(S.results).length>0;
+  return `<div class="grid2"><div class="panel">
+    <p class="eyebrow">Gábor 40 · 2026. december 18.</p>
+    <h1 style="font-size:clamp(36px,5vw,60px);margin:6px 0 10px">Szavazzatok a telefonotokon</h1>
+    ${net.status==='bad'?`<p class="badge warn" style="display:block;margin:0 0 12px">${esc(net.msg)}</p>`:''}
+    <div class="row" style="align-items:flex-start;gap:20px">
+      <div class="qr">${qrSvg()||'<p class="muted">A QR-kódot nem sikerült kirajzolni, használd a linket.</p>'}</div>
+      <ol class="steps" style="flex:1;min-width:220px"><li>Olvasd be a kódot a telefonoddal, vagy nyisd meg a linket.</li><li>Válaszd ki a saját nevedet.</li><li>Ha kérdés jön, érintsd meg a választott betűt. Felfedésig át lehet gondolni.</li></ol></div>
+    <p class="muted" style="margin:14px 0 0">Link: <span class="code">${esc(phoneURL())}</span></p>
+    <div class="row" style="margin-top:20px"><button class="btn big" data-act="go">${started?'Folytatás':'Játék indítása'}</button>${started?'<button class="btn line" data-act="reset">Új játék</button>':''}<button class="btn soft" data-act="newroom">Új játékkód</button></div>
+    <p class="muted" style="margin:16px 0 0">${qs.length} játszható feladat${S.custom?'':' (minta, a Tartalom fülön illeszd be a táblázatot)'}.</p>
+  </div>
+  <div class="panel"><p class="eyebrow">Játékosok</p><h2 style="font-size:26px;margin:4px 0 4px">${PLAYERS.length-Object.keys(S.off).length} játékos</h2>
+    <p class="muted" style="margin:0">A zöld pont azt jelzi, hogy a telefonja csatlakozott. Érintsd meg azt, aki nem külön telefonon játszik (például Panka, ha a szülővel együtt tippel), és kiesik a pontozásból.</p>
+    <div class="chips">${PLAYERS.map(p=>`<button class="chip ${S.off[p.id]?'off':''} ${keyOf[p.id]?'conn':''}" data-act="off" data-v="${p.id}">${esc(p.name)}</button>`).join('')}</div>
+  </div></div>`;
+}
+function mediaBox(q){
+  if(!q.media)return '';
+  return q.media.t==='zene'?`<div class="media">Zene ${q.media.url?`<a href="${esc(q.media.url)}" target="_blank" rel="noopener">Megnyitás</a>`:'· a játékmester indítja a hangszórón'}</div>`
+    :`<div class="media">Fotó ${q.media.url?`<a href="${esc(q.media.url)}" target="_blank" rel="noopener">Megnyitás</a>`:'a képernyőn'}</div>`;
+}
+function head(q,qs){
+  const ch=GM.CHAPTERS.indexOf(q.kor);
+  return `<div class="row" style="justify-content:space-between"><div class="row"><span class="eyebrow">${ch>=0?(ch+1)+'. fejezet · '+esc(q.kor):'fejezet nélkül'}</span><span class="badge">${esc(q.cat||'kérdés')}</span>${q.sample?'<span class="badge" style="background:#e6defa;color:#4a2f96">minta</span>':''}</div><span class="muted">${S.idx+1} / ${qs.length}</span></div>`;
+}
+function play(qs){
+  const q=qs[S.idx],res=S.results[q.id],r=GM.roles(q,S.off),a=r.teller;
+  if(S.phase==='chapter'){
+    const n=qs.filter(x=>x.kor===q.kor).length;
+    return `<div class="grid2"><div class="panel"><p class="eyebrow">${GM.CHAPTERS.indexOf(q.kor)>=0?(GM.CHAPTERS.indexOf(q.kor)+1)+'. fejezet a '+GM.CHAPTERS.length+'-ből':'Ráadás'}</p>
+      <h1 style="font-size:clamp(44px,7vw,84px);margin:6px 0 10px;text-transform:capitalize">${esc(q.kor||'Vegyes')}</h1>
+      <p class="muted" style="font-size:20px">${n} feladat ebben a fejezetben.</p>
+      <div class="row" style="margin-top:18px"><button class="btn big" data-act="begin">Kezdjük</button>${S.idx>0?'<button class="btn soft" data-act="prev">Vissza</button>':''}</div></div>
+      <div class="panel"><p class="eyebrow">Állás</p><div style="margin-top:10px">${lbBlock(8)}</div></div></div>`;
+  }
+  const teller=a?`Mesélő: <b>${esc(a.name)}</b>${a.alias?' ('+esc(a.alias)+')':''}`:(q.sample?'Minta kérdés':'Ötletgazda: '+esc(q.author||'?'));
+  let h=`<div class="panel">${head(q,qs)}`;
+  if(q.kind==='kihivas'){
+    const perf=playerByName(q.to);
+    h+=`<p class="muted" style="margin:14px 0 0">Kihívás · előadja: <b>${esc(q.to||'?')}</b> · ${teller}</p><h1 class="qtext">${esc(q.text)}</h1>
+    <div class="row"><div class="timer" id="timer">1:00</div><button class="btn soft" data-act="timer" data-v="60">60 mp indítása</button></div></div>
+    <div class="scorebar"><b>Hány pontot ér az előadás?</b> <span class="muted">A mesélő dönt.</span>
+      <div class="row pts" style="margin:12px 0">${[0,1,2].map(n=>`<button data-act="pts" data-v="${n}" class="${res&&res.pts===n?'on':''}">${n}</button>`).join('')}<span class="muted">${perf?esc(perf.name)+' kapja':'nincs ilyen játékos'}</span></div>
+      <div class="row"><button class="btn big" data-act="next">Tovább</button><button class="btn soft" data-act="prev">Vissza</button></div></div>`;
+    return h;
+  }
+  const isG=q.kind==='gabor',votes=S.votes[q.id]||{};
+  const corr=res?res.correct:null,needPick=res&&corr==null;
+  h+=`<p class="muted" style="margin:14px 0 0">${isG?'Gábor titokban választ a telefonján. A többiek azt tippelik, mit választott.':teller}</p>
+    <h1 class="qtext">${esc(q.text)}</h1>${mediaBox(q)}
+    <div class="opts">${q.opts.map((o,i)=>`<${needPick?'button data-act="correct" data-v="'+i+'"':'div'} class="opt ${res&&corr!=null?(corr===i?'win':'dim'):''} ${needPick?'pick':''}"><span class="l o${i}">${L[i]}</span><span>${esc(o)}</span></${needPick?'button':'div'}>`).join('')}</div>
+    ${res&&corr!=null&&q.story?`<div class="story"><b>A sztori:</b> ${esc(q.story)}</div>`:''}
+    ${res&&corr!=null&&!q.story&&a?`<div class="story"><b>${esc(a.name)} elmeséli</b> egy percben, mi történt.</div>`:''}</div>`;
+  if(!res){
+    const voters=r.tippers.concat(r.secret?[PLAYERS.find(p=>p.id===r.secret)]:[]),done=voters.filter(p=>votes[p.id]!=null).length;
+    h+=`<div class="scorebar"><div class="row" style="justify-content:space-between"><div><b>${done} / ${voters.length} szavazott.</b> <span class="muted">${r.secret?esc(PLAYERS.find(p=>p.id===r.secret).name)+' '+(isG?'választ':'jelöli a helyes választ')+' titokban.':'Felfedésig át lehet gondolni.'}</span></div>
+      <div class="row"><div class="timer" id="timer">0:20</div><button class="btn soft" data-act="timer" data-v="20">20 mp</button><button class="btn big" data-act="reveal">Felfedés</button></div></div>
+      <div class="chips">${voters.map(p=>`<span class="chip ${votes[p.id]!=null?'voted':'wait'} ${keyOf[p.id]?'conn':''}">${esc(p.name)}${votes[p.id]!=null?' ✓':''}</span>`).join('')}</div>
+      <div class="row"><button class="btn soft" data-act="prev">Vissza</button></div></div>`;
+  }else if(needPick){
+    h+=`<div class="scorebar"><b>${isG?'Melyik kártyát választotta Gábor?':'Melyik a helyes válasz?'}</b> <span class="muted">Érintsd meg a betűt fent.</span></div>`;
+  }else{
+    const rt=res.right||[],el=r.tippers;
+    const bonus=PLAYERS.filter(p=>GM.pointsFor(p.id,q,res,S.off)>(rt.includes(p.id)?1:0));
+    h+=`<div class="scorebar"><div class="row" style="justify-content:space-between"><b>Ki találta el? <span class="muted" style="font-weight:600">Szükség esetén érintsd meg a nevét a javításhoz.</span></b>
+      <div class="row"><button class="btn soft" data-act="all">Mindenki</button><button class="btn soft" data-act="none">Senki</button></div></div>
+      <div class="chips">${el.map(p=>{const v=votes[p.id];return `<button class="chip ${rt.includes(p.id)?'on':''}" data-act="tog" data-v="${p.id}">${esc(p.name)}${v!=null?' · '+L[v]:' · nem szavazott'}</button>`;}).join('')}</div>
+      ${bonus.length?`<p class="muted" style="margin:0 0 10px">Bónusz pont: <b>${bonus.map(p=>esc(p.name)).join(', ')}</b>.</p>`:''}
+      <div class="row"><button class="btn big" data-act="next">Tovább</button><button class="btn soft" data-act="undo">Felfedés visszavonása</button></div></div>`;
+  }
+  return h;
+}
+function end(){
+  return `<div class="panel"><p class="eyebrow">Vége a játéknak</p><h1 style="font-size:clamp(40px,6vw,72px);margin:6px 0 16px">Boldog 40-et, Gábor!</h1>${lbBlock()}
+    <div class="row" style="margin-top:20px"><button class="btn soft" data-act="prev">Vissza az utolsó kérdéshez</button><button class="btn line" data-act="reset">Új játék</button></div></div>`;
+}
+function content(qs){
+  const all=S.custom||GM.SAMPLE;
+  return `<div class="panel"><p class="eyebrow">Tartalom</p><h2 style="font-size:34px;margin:4px 0 6px">${all.length} feladat, ebből ${qs.length} játszható</h2>
+    <p class="muted" style="margin:0 0 14px">${S.custom?'Beillesztett tartalom a táblázatból, csak ezen az iPaden van elmentve.':'Mintakérdések. A saját kérdések nem kerülnek fel az internetre, csak ide kell beilleszteni őket.'}</p>
+    <div class="scroll"><table><thead><tr><th>#</th><th>Feladat</th><th>Típus</th><th>Mesélő</th><th>Korszak</th><th>Állapot</th></tr></thead><tbody>
+    ${all.map((q,i)=>`<tr><td>${i+1}</td><td>${esc(q.text)}</td><td>${esc(q.cat||'')}</td><td>${esc(q.author||'')}</td><td>${esc(q.kor||'')}</td><td>${GM.ready(q)?'<span class="badge" style="background:#cdeedd">játszható</span>':'<span class="badge warn">hiányzik a négy válasz</span>'}</td></tr>`).join('')}
+    </tbody></table></div></div>
+    <div class="panel" style="margin-top:20px"><h3 style="font-size:22px">Tartalom frissítése a táblázatból</h3>
+    <p class="muted">Jelöld ki a Feladatok lap sorait a fejléccel együtt, másold ki, és illeszd be ide. Felismert oszlopok: Feladat rövid leírása, Feladat típusa, Ötletgazda, Kinek szól a kérdés, Korszak, Média, és a négy válaszhoz: A, B, C, D, Helyes (betű), Sztori, Link. Azok a kérdések játszhatók, amelyeknél mind a négy válasz ki van töltve.</p>
+    <textarea id="paste" placeholder="Ide illeszd be a táblázat sorait"></textarea>
+    <div class="row" style="margin-top:10px"><button class="btn" data-act="import">Beolvasás</button>${S.custom?'<button class="btn line" data-act="sample">Vissza a mintához</button>':''}</div></div>`;
+}
+function toast(t){const e=document.createElement('div');e.className='toast';e.textContent=t;document.body.appendChild(e);setTimeout(()=>e.remove(),3200);}
+
+/* ---------- időzítő ---------- */
+function showTimer(){const el=document.getElementById('timer');if(!el)return;if(timer){el.textContent=Math.floor(tLeft/60)+':'+String(tLeft%60).padStart(2,'0');el.classList.toggle('low',tLeft<=5);}}
+function startTimer(sec){clearInterval(timer);tLeft=sec;showTimer();timer=setInterval(()=>{tLeft--;if(tLeft<=0){clearInterval(timer);timer=null;tLeft=0;const el=document.getElementById('timer');if(el)el.textContent='Idő!';}else showTimer();},1000);}
+
+/* ---------- események ---------- */
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');if(!b||b.disabled)return;
+  const act=b.dataset.act,v=b.dataset.v,qs=QS(),q=qs[S.idx];
+  let r=q?S.results[q.id]:null;
+  if(act==='timer'){startTimer(+v);return;}
+  if(act==='reset'){if(!armed){armed=true;b.textContent='Biztos? Érintsd meg újra';return;}armed=false;S.idx=0;S.phase='chapter';S.results={};S.votes={};S.screen='home';}
+  else armed=false;
+  if(act==='newroom'){S.room=rand();save();location.reload();return;}
+  if(act==='nav')S.screen=v;
+  if(act==='go')S.screen='play';
+  if(act==='off'){if(S.off[v])delete S.off[v];else S.off[v]=true;}
+  if(act==='begin')S.phase='q';
+  if(act==='reveal'){const votes=S.votes[q.id]||{},c=GM.correctOf(q,votes,S.off);S.results[q.id]={correct:c,right:GM.autoRight(q,votes,S.off,c)};}
+  if(act==='correct'&&r){r.correct=+v;r.right=GM.autoRight(q,S.votes[q.id]||{},S.off,r.correct);}
+  if(act==='undo'&&q){delete S.results[q.id];}
+  if(act==='tog'&&r){const i=r.right.indexOf(v);if(i>=0)r.right.splice(i,1);else r.right.push(v);}
+  if(act==='all'&&r)r.right=GM.roles(q,S.off).tippers.map(p=>p.id);
+  if(act==='none'&&r)r.right=[];
+  if(act==='pts'&&q){S.results[q.id]={pts:+v};}
+  if(act==='next'){
+    if(q&&q.kind==='kihivas'&&!S.results[q.id])S.results[q.id]={pts:0};
+    S.idx++;const nq=qs[S.idx];
+    S.phase=nq&&nq.kor!==q.kor?'chapter':'q';
+    clearInterval(timer);timer=null;tLeft=0;
+    window.scrollTo&&window.scrollTo(0,0);
+  }
+  if(act==='prev'){
+    if(S.idx>=qs.length){S.idx=qs.length-1;S.phase='q';}
+    else if(S.phase==='q'){const pr=qs[S.idx-1];if(!pr||pr.kor!==q.kor)S.phase='chapter';else S.idx--;}
+    else if(S.idx>0){S.idx--;S.phase='q';}
+  }
+  if(act==='import'){try{const out=GM.importRows(document.getElementById('paste').value);S.custom=out;S.idx=0;S.phase='chapter';S.results={};S.votes={};toast(out.length+' feladat beolvasva, ebből '+GM.playable(out).length+' játszható');}catch(err){toast(err.message);return;}}
+  if(act==='sample'){S.custom=null;S.idx=0;S.phase='chapter';S.results={};S.votes={};}
+  render();push();
+});
+try{if(navigator.wakeLock)navigator.wakeLock.request('screen').catch(()=>{});}catch(e){}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{});}catch(e){}});
+render();startNet();
+</script>
+</body>
+</html>

@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#14213d">
+<link rel="icon" href="data:,">
+<title>G40 – a te kártyád</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="phone">
+<div class="pw" id="app"></div>
+<script src="vendor/peerjs.min.js"></script>
+<script src="common.js"></script>
+<script>
+/* Telefonos oldal: mindenkinek a saját A–D választója. A kérdés szövege és a válaszok a tévés oldaltól jönnek. */
+const {PLAYERS,esc}=G40, L=G40.LETTERS;
+const qp=new URLSearchParams(location.search);
+let room=qp.get('r');
+const ls={get:k=>{try{return localStorage.getItem(k);}catch(e){return null;}},set:(k,v)=>{try{localStorage.setItem(k,v);}catch(e){}},del:k=>{try{localStorage.removeItem(k);}catch(e){}}};
+if(room)ls.set('g40-room',room);else room=ls.get('g40-room');
+let pid=ls.get('g40-pid'),st=null,players=null,online=false,C=null;
+if(pid&&!PLAYERS.find(p=>p.id===pid))pid=null;
+const nameOf=id=>(PLAYERS.find(p=>p.id===id)||{}).name||'';
+
+function connect(){
+  C=G40.client(room,{
+    onOpen(){online=true;C.send({t:'hello',pid:pid});render();},
+    onClose(){online=false;render();},
+    onMsg(m){
+      if(!m||typeof m!=='object')return;
+      if(m.t==='who'){players=m.players;if(!pid)render();}
+      if(m.t==='s'){st=m;render();}
+    },
+  });
+}
+function choose(id){pid=id;ls.set('g40-pid',id);st=null;if(C)C.send({t:'hello',pid:id});render();}
+function switchName(){pid=null;ls.del('g40-pid');st=null;if(C)C.send({t:'hello',pid:null});render();}
+function vote(v){
+  if(!st||st.phase!=='q')return;
+  st.my=v;C.send({t:'vote',v});render();
+  try{navigator.vibrate&&navigator.vibrate(30);}catch(e){}
+}
+const bar=()=>`<div class="pbar"><span><span class="dot ${online?'ok':''}"></span>${online?'Kapcsolódva':'Kapcsolódás…'}</span><span>${pid?esc(nameOf(pid))+' · '+(st?st.score:0)+' pont':''}</span></div>`;
+const foot=()=>pid?`<button class="muted" style="color:#fff;opacity:.6;text-decoration:underline;margin-top:auto;padding:12px" data-act="switch">Nem ${esc(nameOf(pid))} vagy? Névváltás</button>`:'';
+
+function render(){
+  const app=document.getElementById('app');
+  if(!room){app.innerHTML=`<div class="big">Hiányzik a játékkód</div><p>Olvasd be újra a tévén látható QR-kódot.</p>`;return;}
+  if(!pid){
+    app.innerHTML=bar()+`<div class="big">Ki vagy te?</div><p style="margin:0;opacity:.85">Érintsd meg a saját nevedet.</p>
+      <div class="names">${PLAYERS.map(p=>`<button data-act="pick" data-v="${p.id}">${esc(p.name)}</button>`).join('')}</div>`;
+    return;
+  }
+  if(!st){app.innerHTML=bar()+`<div class="big">Egy pillanat…</div><p style="opacity:.85">Kapcsolódás a tévéhez.</p>`+foot();return;}
+  let h=bar();
+  if(st.phase==='lobby')h+=`<div class="big">Szia, ${esc(nameOf(pid))}!</div><div class="pnote">Csatlakoztál. A játék hamarosan indul, ezt a képernyőt hagyd nyitva.</div>`;
+  else if(st.phase==='chapter')h+=`<p class="eyebrow" style="color:#fff;opacity:.7">${st.n} / ${st.total}</p><div class="big" style="text-transform:capitalize">${esc(st.ch||'Új fejezet')}</div><div class="pnote">Mindjárt jön a következő kérdés.</div>`;
+  else if(st.phase==='end')h+=`<div class="big">Vége!</div><div class="res neu">Összesen: ${st.score} pont</div><div class="pnote">Boldog 40-et, Gábor!</div>`;
+  else h+=question();
+  app.innerHTML=h+foot();
+}
+function question(){
+  const q=st.q,reveal=st.phase==='reveal',role=st.role;
+  let h=`<p class="eyebrow" style="color:#fff;opacity:.7;margin:0">${st.n} / ${st.total}</p><div class="ptext">${esc(q.text)}</div>`;
+  const can=!reveal&&q.opts&&(role==='tip'||role==='secret');
+  if(role==='secret'&&!reveal)h+=`<div class="pnote">${q.kind==='gabor'?'Te választasz titokban, a többiek azt tippelik.':'Te vagy a mesélő: jelöld meg a helyes választ, a többiek ezt tippelik.'}</div>`;
+  if(role==='teller'&&!reveal)h+=`<div class="pnote">Te vagy a mesélő, te nem tippelsz. Figyeld, mit választanak a többiek.</div>`;
+  if(role==='off'&&!reveal)h+=`<div class="pnote">Közös telefonon játszol, itt nem kell szavaznod.</div>`;
+  if(q.opts){
+    h+=`<div class="pbtns">${q.opts.map((o,i)=>{
+      const cls=['pb','o'+i];
+      if(!reveal&&st.my===i)cls.push('sel');
+      if(reveal&&st.correct!=null)cls.push(st.correct===i?'win':'dim');
+      if(reveal&&st.my===i&&st.correct!==i)cls.push('sel');
+      if(!reveal&&can&&st.my!=null&&st.my!==i)cls.push('dim');
+      return `<button class="${cls.join(' ')}" ${can?`data-act="vote" data-v="${i}"`:'disabled'}><b>${L[i]}</b><span>${esc(o)}</span></button>`;}).join('')}</div>`;
+  }
+  if(!reveal){
+    h+=st.my!=null&&can?`<div class="pnote">Elküldve: <b>${L[st.my]}</b>. Felfedésig módosíthatod. ${st.done} / ${st.need} szavazott.</div>`:`<div class="pnote">${st.done} / ${st.need} szavazott.</div>`;
+  }else{
+    if(role==='tip'){
+      h+=`<div class="res ${st.my==null?'neu':st.ok?'good':'bad'}">${st.my==null?'Nem szavaztál':st.ok?'Eltaláltad!':'Most nem talált'}${st.delta>0?' · +'+st.delta+' pont':''}</div>`;
+    }else if(role==='secret'){
+      h+=`<div class="res ${st.delta>0?'good':'neu'}">${st.my==null?'Nem választottál':'A te választásod: '+L[st.my]}${st.delta>0?' · +'+st.delta+' pont':''}</div>`;
+    }else if(st.delta>0)h+=`<div class="res good">+${st.delta} pont</div>`;
+    if(st.story)h+=`<div class="pnote">${esc(st.story)}</div>`;
+  }
+  return h;
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');if(!b||b.disabled)return;
+  const a=b.dataset.act,v=b.dataset.v;
+  if(a==='pick')choose(v);
+  if(a==='switch')switchName();
+  if(a==='vote')vote(+v);
+});
+try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{});}catch(e){}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{});}catch(e){}if(C&&pid)C.send({t:'hello',pid});}});
+render();
+if(room)connect();
+</script>
+</body>
+</html>
