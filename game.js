@@ -10,6 +10,25 @@
   ];
   const playerByName = (n) => { const k = norm(n); return k ? PLAYERS.find((p) => norm(p.name) === k || (p.alias && norm(p.alias) === k)) : undefined; };
 
+  /* Gábor 40 évének helyszínei. c: az ország ISO-száma, amelyik színt kap a térképen. */
+  const LOCS = [
+    ['jakarta','Jakarta, Indonézia','360'],['budapest','Budapest','348'],['nagykovacsi','Nagykovácsi','348'],['alsoors','Alsóörs','348'],
+    ['gorog','Görögország','300'],['horvat','Horvátország','191'],['francia','Franciaország','250'],['seoul','Seoul, Korea','410',['szoul']],
+    ['tokyo','Tokyo, Japán','392',['tokio']],['bangkok','Bangkok, Thaiföld','764'],['angkor','Angkor Wat, Kambodzsa','116',['angkor']],
+    ['bali','Bali, Indonézia','360'],['belitung','Belitung, Indonézia','360'],['kohlipe','Koh Lipe, Thaiföld','764'],
+    ['thessaloniki','Thessaloniki, Görögország','300',['szaloniki']],['firenze','Firenze, Olaszország','380'],
+    ['cortina',"Cortina d'Ampezzo",'380',["cortine d'ampezzo",'cortina']],['vietnam','Vietnám','704'],['bc','BC, Kanada','124',['kanada','vancouver']],
+    ['york','York, Pennsylvania','840'],['newyork','New York','840'],['miami','Miami','840',['miaimi']],['puertorico','Puerto Rico','630'],
+    ['usvi','US Virgin Islands','',['virgin-szigetek']],['belgium','Belgium','056'],['madrid','Madrid, Spanyolország','724'],
+    ['mallorca','Mallorca, Spanyolország','724'],['koppenhaga','Koppenhága, Dánia','208'],['stockholm','Stockholm, Svédország','752'],
+    ['london','London','826'],['skocia','Skócia','826'],['szlovenia','Szlovénia','705'],['ausztria','Ausztria','040'],
+    ['praga','Prága, Csehország','203'],['varso','Varsó, Lengyelország','616'],['nemet','Németország','276'],['loire','Loire régió, Franciaország','250',['loire']],
+  ].map(([id, name, c, alias]) => ({ id, name, c, alias: alias || [] }));
+  const head1 = (s) => norm(s).split(/[,(]/)[0].trim();
+  const locByName = (n) => { const k = head1(n); return k ? LOCS.find((l) => head1(l.name) === k || l.alias.includes(k)) : undefined; };
+  /* Azok a helyszínek, amelyekhez már megválaszolt kérdés tartozik, a megválaszolás sorrendjében. */
+  const visited = (qs, results) => { const out = []; qs.forEach((q) => { if (q.loc && results[q.id] && !out.includes(q.loc)) out.push(q.loc); }); return out; };
+
   const ready = (q) => q.kind === 'kihivas' || (Array.isArray(q.opts) && q.opts.length === 4 && q.opts.every(Boolean));
 
   /* Ki tippel, ki a „titkos választó”, ki a mesélő. */
@@ -82,7 +101,7 @@
     const col = (...names) => { for (const n of names) { const i = hd.indexOf(norm(n)); if (i >= 0) return i; } return -1; };
     const c = {
       text: col('Feladat rövid leírása', 'Feladat'), cat: col('Feladat típusa'), author: col('Ötletgazda'), to: col('Kinek szól a kérdés'),
-      kor: col('Korszak'), A: col('A'), B: col('B'), C: col('C'), D: col('D'), ok: col('Helyes'), story: col('Sztori'),
+      kor: col('Korszak'), loc: col('Helyszín'), A: col('A'), B: col('B'), C: col('C'), D: col('D'), ok: col('Helyes'), story: col('Sztori'),
       link: col('Link', 'Média link'), media: col('Média'), no: col('No'),
     };
     if (c.text < 0) throw new Error('Nem találom a „Feladat rövid leírása” oszlopot a fejlécben.');
@@ -96,6 +115,8 @@
       const opts = [g(r, c.A), g(r, c.B), g(r, c.C), g(r, c.D)];
       const okL = g(r, c.ok).toUpperCase(), ok = 'ABCD'.indexOf(okL.charAt(0));
       const q = { id: 'r' + (g(r, c.no) || ri), author: g(r, c.author), kind, cat, kor: norm(g(r, c.kor)), text, story: g(r, c.story) };
+      const locT = g(r, c.loc), loc = locByName(locT);
+      if (loc) q.loc = loc.id; else if (locT) q.locUnknown = locT;
       if (opts.every(Boolean)) q.opts = opts;
       if (kind === 'abcd' && okL && ok >= 0) q.correct = ok;
       if (kind === 'kihivas') q.to = g(r, c.to);
@@ -117,12 +138,12 @@
   /* Általános mintakérdések, hogy a rendszer a tábla nélkül is kipróbálható legyen (nincs bennük személyes adat). */
   const SAMPLE = [
     { id: 's1', author: 'Dani', kind: 'abcd', cat: 'találós', kor: 'baba', text: 'Melyik bolygó a Naprendszer legnagyobbja?', opts: ['Szaturnusz', 'Jupiter', 'Neptunusz', 'Föld'], correct: 1, story: 'Minta kérdés.', sample: true },
-    { id: 's2', author: 'Ági', kind: 'abcd', cat: 'találós', kor: 'baba', text: 'Hány húr van egy klasszikus gitáron?', opts: ['4', '5', '6', '8'], correct: 2, story: '', sample: true },
-    { id: 's3', author: 'Dani', kind: 'gabor', cat: 'találós', kor: 'kisgyerek', text: 'Mit választana Gábor: tengerpart vagy hegyek?', opts: ['Tengerpart', 'Hegyek', 'Város', 'Tó'], sample: true },
-    { id: 's4', author: 'Davi', kind: 'abcd', cat: 'találós', kor: 'kisgyerek', text: 'Melyik filmben hangzik el: „Yippee-ki-yay”?', opts: ['Con Air', 'The Rock', 'Die Hard', 'Face/Off'], correct: 2, story: '', sample: true },
+    { id: 's2', author: 'Ági', kind: 'abcd', cat: 'találós', kor: 'baba', text: 'Hány húr van egy klasszikus gitáron?', opts: ['4', '5', '6', '8'], correct: 2, loc: 'madrid', story: '', sample: true },
+    { id: 's3', author: 'Dani', kind: 'gabor', cat: 'találós', kor: 'kisgyerek', text: 'Mit választana Gábor: tengerpart vagy hegyek?', opts: ['Tengerpart', 'Hegyek', 'Város', 'Tó'], loc: 'bali', sample: true },
+    { id: 's4', author: 'Davi', kind: 'abcd', cat: 'találós', kor: 'kisgyerek', text: 'Melyik filmben hangzik el: „Yippee-ki-yay”?', opts: ['Con Air', 'The Rock', 'Die Hard', 'Face/Off'], correct: 2, loc: 'newyork', story: '', sample: true },
     { id: 's5', author: 'Ági', kind: 'kihivas', cat: 'találós', kor: 'apuka', text: 'Mutasd be 30 másodpercben a kedvenc filmkarakteredet!', to: 'Dani', sample: true },
   ];
 
-  const api = { CHAPTERS, PLAYERS, norm, playerByName, ready, roles, correctOf, autoRight, pointsFor, scoreboard, importRows, parseTSV, playable, SAMPLE };
+  const api = { LOCS, locByName, visited, CHAPTERS, PLAYERS, norm, playerByName, ready, roles, correctOf, autoRight, pointsFor, scoreboard, importRows, parseTSV, playable, SAMPLE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.GAME = api;
 })(typeof window !== 'undefined' ? window : globalThis);

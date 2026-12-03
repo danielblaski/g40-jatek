@@ -15,6 +15,7 @@
 <script src="vendor/qrcode.js"></script>
 <script src="common.js"></script>
 <script src="game.js"></script>
+<script src="map-data.js"></script>
 <script>
 /* Tévés (házigazda) oldal: ezt nyitjuk meg az iPaden, és tükrözzük a tévére.
    A játékállás az iPad böngészőjében van elmentve, a telefonok csak szavaznak. */
@@ -75,7 +76,7 @@ function stateFor(pid){
   const voters=r.tippers.map(p=>p.id).concat(r.secret?[r.secret]:[]);
   const out={...base,phase:res?'reveal':'q',n:S.idx+1,total:qs.length,q:{text:q.text,opts:q.opts||null,kind:q.kind},role:roleOf(pid,q),
     my:votes[pid]!=null?votes[pid]:null,done:voters.filter(id=>votes[id]!=null).length,need:voters.length,teller:r.teller?r.teller.name:(q.author||'')};
-  if(res){out.correct=res.correct;out.ok=(res.right||[]).includes(pid);out.delta=GM.pointsFor(pid,q,res,S.off);out.story=q.story||'';}
+  if(res){out.correct=res.correct;out.ok=(res.right||[]).includes(pid);out.delta=GM.pointsFor(pid,q,res,S.off);out.story=q.story||'';if(q.loc)out.place=locOf(q.loc).name;}
   return out;
 }
 function push(){connected().forEach(pid=>H.send(keyOf[pid],stateFor(pid)));}
@@ -88,14 +89,32 @@ function lbBlock(n){
   const max=Math.max(1,...rows.map(p=>sc[p.id]));
   return '<div class="lb">'+rows.slice(0,n||99).map((p,i)=>`<div class="r"><span>${i+1}.</span><span>${esc(p.name)}</span><span>${sc[p.id]}</span><div class="bar"><i style="width:${sc[p.id]/max*100}%"></i></div></div>`).join('')+'</div>';
 }
+/* ---------- térkép ---------- */
+const MAPD=window.G40MAP||null, MCOL=['#ff2e88','#ffd23f','#2f7bff','#16b17a','#ff6a3a','#b56bff'];
+const locOf=id=>GM.LOCS.find(l=>l.id===id);
+const visitedNow=()=>GM.visited(QS(),S.results);
+const mapTitle=()=>`${visitedNow().length} helyszín a ${new Set(QS().map(q=>q.loc).filter(Boolean)).size}-ból`;
+function mapSvg(m,vis,fresh,r){
+  const cc={};vis.forEach((id,i)=>{const l=locOf(id);if(l&&l.c&&!cc[l.c])cc[l.c]=MCOL[i%MCOL.length];});
+  const pins=GM.LOCS.filter(l=>m.pins[l.id]).sort((a,b)=>vis.includes(a.id)-vis.includes(b.id));
+  return `<svg viewBox="0 0 ${m.w} ${m.h}" role="img" aria-label="Térkép">${m.paths.map(p=>`<path d="${p[1]}"${cc[p[0]]?` style="fill:${cc[p[0]]}"`:''}/>`).join('')}`+
+    pins.map(l=>{const p=m.pins[l.id],v=vis.includes(l.id);return `<circle class="pin${v?' v':''}${l.id===fresh?' new':''}" cx="${p[0]}" cy="${p[1]}" r="${v?r*1.5:r}"><title>${esc(l.name)}</title></circle>`;}).join('')+'</svg>';
+}
+function mapBlock(fresh){
+  if(!MAPD)return '<p class="muted">A térkép nem töltődött be.</p>';
+  const vis=visitedNow();
+  return `<div class="maps">${mapSvg(MAPD.world,vis,fresh,5)}${mapSvg(MAPD.eu,vis,fresh,5)}</div>
+    <div class="places">${vis.length?vis.map((id,i)=>`<span style="background:${MCOL[i%MCOL.length]}">${esc(locOf(id).name)}</span>`).join(''):'<span class="none">Még egy helyszín sincs kiszínezve</span>'}</div>`;
+}
 function render(){
   const qs=QS();
   document.getElementById('top').innerHTML=`<div class="logo">Gábor <span>40</span></div>`+
-    [['home','Kezdőlap'],['play','Játék'],['scores','Állás'],['content','Tartalom']].map(([k,t])=>`<button data-act="nav" data-v="${k}" class="${S.screen===k?'on':''}">${t}</button>`).join('')+
+    [['home','Kezdőlap'],['play','Játék'],['scores','Állás'],['map','Térkép'],['content','Tartalom']].map(([k,t])=>`<button data-act="nav" data-v="${k}" class="${S.screen===k?'on':''}">${t}</button>`).join('')+
     `<span class="net ${net.status==='ok'?'ok':net.status==='bad'?'bad':''}">${net.status==='ok'?connected().length+' telefon csatlakozva':net.status==='bad'?'nincs kapcsolat':'kapcsolódás…'}</span>`;
   const app=document.getElementById('app');
   if(S.screen==='home')app.innerHTML=home(qs);
   else if(S.screen==='scores')app.innerHTML=`<div class="panel"><h2 style="font-size:48px;margin:0 0 18px">Ki hol tart</h2>${lbBlock()}</div>`;
+  else if(S.screen==='map')app.innerHTML=`<div class="panel"><h2 style="font-size:48px;margin:0 0 6px">${mapTitle()}</h2><p class="muted" style="margin:0 0 16px">A térkép sötéten indul. Egy helyszín akkor kap színt, amikor a hozzá tartozó kérdést megválaszoltátok.</p>${mapBlock()}</div>`;
   else if(S.screen==='content')app.innerHTML=content(qs);
   else app.innerHTML=S.idx>=qs.length?end():play(qs);
   showTimer();
@@ -136,8 +155,9 @@ function play(qs){
     return `<div class="grid2"><div class="panel"><p class="eyebrow">${GM.CHAPTERS.indexOf(q.kor)>=0?(GM.CHAPTERS.indexOf(q.kor)+1)+'. fejezet a '+GM.CHAPTERS.length+'-ből':'Ráadás'}</p>
       <h1 style="font-size:clamp(64px,10vw,140px);margin:6px 0 10px;text-transform:uppercase">${esc(q.kor||'Vegyes')}</h1>
       <p class="muted" style="font-size:20px">${n} feladat ebben a fejezetben.</p>
-      <div class="row" style="margin-top:18px"><button class="btn big" data-act="begin">Kezdjük</button>${S.idx>0?'<button class="btn soft" data-act="prev">Vissza</button>':''}</div></div>
-      <div class="panel" style="box-shadow:8px 8px 0 var(--sun)"><h2 style="font-size:36px;margin:0 0 14px">Állás</h2>${lbBlock(8)}</div></div>`;
+      <div class="row" style="margin-top:18px"><button class="btn big" data-act="begin">Kezdjük</button>${S.idx>0?'<button class="btn soft" data-act="prev">Vissza</button>':''}</div>
+      <h2 style="font-size:32px;margin:30px 0 12px">Állás</h2>${lbBlock(5)}</div>
+      <div class="panel" style="box-shadow:8px 8px 0 var(--sun)"><h2 style="font-size:36px;margin:0 0 14px">${mapTitle()}</h2>${mapBlock()}</div></div>`;
   }
   const teller=a?`Mesélő: <b>${esc(a.name)}</b>${a.alias?' ('+esc(a.alias)+')':''}`:(q.sample?'Minta kérdés':'Ötletgazda: '+esc(q.author||'?'));
   let h=`<div class="panel">${head(q,qs)}`;
@@ -156,7 +176,8 @@ function play(qs){
     <h1 class="qtext">${esc(q.text)}</h1>${mediaBox(q)}
     <div class="opts">${q.opts.map((o,i)=>`<${needPick?'button data-act="correct" data-v="'+i+'"':'div'} class="opt ${res&&corr!=null?(corr===i?'win':'dim'):''} ${needPick?'pick':''}"><span class="l o${i}">${L[i]}</span><span>${esc(o)}</span></${needPick?'button':'div'}>`).join('')}</div>
     ${res&&corr!=null&&q.story?`<div class="story"><b>A sztori:</b> ${esc(q.story)}</div>`:''}
-    ${res&&corr!=null&&!q.story&&a?`<div class="story"><b>${esc(a.name)} elmeséli</b> egy percben, mi történt.</div>`:''}</div>`;
+    ${res&&corr!=null&&!q.story&&a?`<div class="story"><b>${esc(a.name)} elmeséli</b> egy percben, mi történt.</div>`:''}
+    ${res&&corr!=null&&q.loc?`<div class="newplace"><div><p class="eyebrow">Új szín a térképen</p><h2>${esc(locOf(q.loc).name)}</h2></div>${MAPD?mapSvg(MAPD.eu.pins[q.loc]?MAPD.eu:MAPD.world,visitedNow(),q.loc,MAPD.eu.pins[q.loc]?7:6):''}</div>`:''}</div>`;
   if(!res){
     const voters=r.tippers.concat(r.secret?[PLAYERS.find(p=>p.id===r.secret)]:[]),done=voters.filter(p=>votes[p.id]!=null).length;
     h+=`<div class="scorebar"><div class="row" style="justify-content:space-between"><div><b>${done} / ${voters.length} szavazott.</b> <span class="muted">${r.secret?esc(PLAYERS.find(p=>p.id===r.secret).name)+' '+(isG?'választ':'jelöli a helyes választ')+' titokban.':'Felfedésig át lehet gondolni.'}</span></div>
@@ -178,18 +199,19 @@ function play(qs){
 }
 function end(){
   return `<div class="finale"><div class="lockup"><span class="nm">Gábor</span><span class="n40">40</span></div><h1>Boldog születésnapot!</h1></div>
-    <div class="panel"><h2 style="font-size:40px;margin:0 0 16px">Végeredmény</h2>${lbBlock()}
-    <div class="row" style="margin-top:20px"><button class="btn soft" data-act="prev">Vissza az utolsó kérdéshez</button><button class="btn line" data-act="reset">Új játék</button></div></div>`;
+    <div class="grid2"><div class="panel"><h2 style="font-size:40px;margin:0 0 16px">Végeredmény</h2>${lbBlock()}
+    <div class="row" style="margin-top:20px"><button class="btn soft" data-act="prev">Vissza az utolsó kérdéshez</button><button class="btn line" data-act="reset">Új játék</button></div></div>
+    <div class="panel" style="box-shadow:8px 8px 0 var(--sun)"><h2 style="font-size:40px;margin:0 0 14px">${mapTitle()}</h2>${mapBlock()}</div></div>`;
 }
 function content(qs){
   const all=S.custom||GM.SAMPLE;
   return `<div class="panel"><h2 style="font-size:40px;margin:0 0 6px">${all.length} feladat, ebből ${qs.length} játszható</h2>
     <p class="muted" style="margin:0 0 14px">${S.custom?'Beillesztett tartalom a táblázatból, csak ezen az iPaden van elmentve.':'Mintakérdések. A saját kérdések nem kerülnek fel az internetre, csak ide kell beilleszteni őket.'}</p>
-    <div class="scroll"><table><thead><tr><th>#</th><th>Feladat</th><th>Típus</th><th>Mesélő</th><th>Korszak</th><th>Állapot</th></tr></thead><tbody>
-    ${all.map((q,i)=>`<tr><td>${i+1}</td><td>${esc(q.text)}</td><td>${esc(q.cat||'')}</td><td>${esc(q.author||'')}</td><td>${esc(q.kor||'')}</td><td>${GM.ready(q)?'<span class="badge" style="background:#cdeedd">játszható</span>':'<span class="badge warn">hiányzik a négy válasz</span>'}</td></tr>`).join('')}
+    <div class="scroll"><table><thead><tr><th>#</th><th>Feladat</th><th>Típus</th><th>Mesélő</th><th>Korszak</th><th>Helyszín</th><th>Állapot</th></tr></thead><tbody>
+    ${all.map((q,i)=>`<tr><td>${i+1}</td><td>${esc(q.text)}</td><td>${esc(q.cat||'')}</td><td>${esc(q.author||'')}</td><td>${esc(q.kor||'')}</td><td>${q.loc?esc(locOf(q.loc).name):q.locUnknown?'<span class="badge warn">nem ismerem: '+esc(q.locUnknown)+'</span>':''}</td><td>${GM.ready(q)?'<span class="badge" style="background:#cdeedd">játszható</span>':'<span class="badge warn">hiányzik a négy válasz</span>'}</td></tr>`).join('')}
     </tbody></table></div></div>
     <div class="panel" style="margin-top:20px"><h3 style="font-size:30px">Tartalom frissítése a táblázatból</h3>
-    <p class="muted">Jelöld ki a Feladatok lap sorait a fejléccel együtt, másold ki, és illeszd be ide. Felismert oszlopok: Feladat rövid leírása, Feladat típusa, Ötletgazda, Kinek szól a kérdés, Korszak, Média, és a négy válaszhoz: A, B, C, D, Helyes (betű), Sztori, Link. Azok a kérdések játszhatók, amelyeknél mind a négy válasz ki van töltve.</p>
+    <p class="muted">Jelöld ki a Feladatok lap sorait a fejléccel együtt, másold ki, és illeszd be ide. Felismert oszlopok: Feladat rövid leírása, Feladat típusa, Ötletgazda, Kinek szól a kérdés, Korszak, Helyszín, Média, és a négy válaszhoz: A, B, C, D, Helyes (betű), Sztori, Link. Azok a kérdések játszhatók, amelyeknél mind a négy válasz ki van töltve.</p>
     <textarea id="paste" placeholder="Ide illeszd be a táblázat sorait"></textarea>
     <div class="row" style="margin-top:10px"><button class="btn" data-act="import">Beolvasás</button>${S.custom?'<button class="btn line" data-act="sample">Vissza a mintához</button>':''}</div></div>`;
 }

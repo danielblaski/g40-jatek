@@ -87,6 +87,7 @@ function question(){
     }else if(role==='secret'){
       h+=`<div class="res ${st.delta>0?'good':'neu'}">${st.my==null?'Nem választottál':'A te választásod: '+L[st.my]}${st.delta>0?' · +'+st.delta+' pont':''}</div>`;
     }else if(st.delta>0)h+=`<div class="res good">+${st.delta} pont</div>`;
+    if(st.place)h+=`<div class="pnote">Új szín a térképen: <b>${esc(st.place)}</b></div>`;
     if(st.story)h+=`<div class="pnote">${esc(st.story)}</div>`;
   }
   return h;
