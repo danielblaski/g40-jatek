@@ -94,6 +94,31 @@
     return rows;
   }
 
+  const driveId = (u) => { const m = String(u || '').match(/\/d\/([\w-]{20,})/) || String(u || '').match(/[?&]id=([\w-]{20,})/); return m ? m[1] : ''; };
+
+  /* Zenelinkek felismerése a beágyazáshoz. */
+  function ytInfo(u) {
+    let x; try { x = new URL(u); } catch (e) { return null; }
+    const h = x.hostname.replace(/^(www|m|music)\./, '');
+    let id = '';
+    if (h === 'youtu.be') id = x.pathname.slice(1).split('/')[0];
+    else if (h === 'youtube.com' || h === 'youtube-nocookie.com') {
+      if (x.pathname === '/watch') id = x.searchParams.get('v') || '';
+      else { const m = x.pathname.match(/^\/(?:shorts|embed|live)\/([\w-]+)/); if (m) id = m[1]; }
+    }
+    if (!/^[\w-]{6,20}$/.test(id)) return null;
+    const ts = x.searchParams.get('t') || x.searchParams.get('start') || '';
+    const mm = ts.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/);
+    const t = mm && ts ? (+mm[1] || 0) * 3600 + (+mm[2] || 0) * 60 + (+mm[3] || 0) : 0;
+    return { id, t };
+  }
+  function spInfo(u) {
+    let x; try { x = new URL(u); } catch (e) { return null; }
+    if (x.hostname !== 'open.spotify.com') return null;
+    const m = x.pathname.match(/\/(track|album|playlist|episode)\/([A-Za-z0-9]{10,40})/);
+    return m ? { kind: m[1], id: m[2] } : null;
+  }
+
   function importRows(text) { return importTable(parseTSV(text)); }
 
   /* Sorok tömbjéből (fejléc + sorok) olvas: a beillesztett szöveg és az élő táblázat is ide fut be. */
@@ -106,7 +131,7 @@
     const c = {
       text: col('Feladat rövid leírása', 'Feladat'), cat: col('Feladat típusa'), author: col('Ötletgazda'), to: col('Kinek szól a kérdés'),
       kor: col('Korszak'), loc: col('Helyszín'), A: col('A'), B: col('B'), C: col('C'), D: col('D'), ok: col('Helyes'), story: col('Sztori'),
-      link: col('Link', 'Média link'), media: col('Média'), no: col('No', 'ID'),
+      link: col('Link', 'Média link'), media: col('Média'), no: col('No', 'ID'), file: col('Fájl link'), fname: col('Fájl'),
     };
     if (c.text < 0) throw new Error('Nem találom a „Feladat rövid leírása” oszlopot a fejlécben.');
     const g = (r, i) => (i >= 0 ? (r[i] || '').trim() : '');
@@ -124,8 +149,13 @@
       if (opts.every(Boolean)) q.opts = opts;
       if (kind === 'abcd' && okL && ok >= 0) q.correct = ok;
       if (kind === 'kihivas') q.to = g(r, c.to);
-      const m = norm(g(r, c.media)), link = g(r, c.link);
-      if (m === 'zene' || m === 'foto' || m === 'video') q.media = { t: m === 'zene' ? 'zene' : 'foto', url: /^https?:\/\//.test(link) ? link : '' };
+      /* Média: a feltöltött fájl Drive-azonosítója (fid) és/vagy egy link. t: foto | video | zene | link. */
+      const m = norm(g(r, c.media)), link = g(r, c.link), fn = g(r, c.fname), fid = driveId(g(r, c.file));
+      const url = /^https?:\/\//.test(link) ? link : '';
+      let t = m === 'zene' || m === 'foto' || m === 'video' ? m : '';
+      if (!t && fid) t = /\.(mp4|mov|m4v|webm)$/i.test(fn) ? 'video' : /\.(mp3|m4a|wav|aac|ogg)$/i.test(fn) ? 'zene' : 'foto';
+      if (!t && url) t = 'link';
+      if (t) q.media = { t, url, fid };
       out.push(q);
     });
     if (!out.length) throw new Error('Egy kitöltött feladatot sem találtam.');
@@ -148,6 +178,6 @@
     { id: 's5', author: 'Ági', kind: 'kihivas', cat: 'találós', kor: 'apuka', text: 'Mutasd be 30 másodpercben a kedvenc filmkarakteredet!', to: 'Dani', sample: true },
   ];
 
-  const api = { LOCS, locByName, visited, CHAPTERS, PLAYERS, norm, playerByName, ready, roles, correctOf, autoRight, pointsFor, scoreboard, importRows, importTable, parseTSV, playable, SAMPLE };
+  const api = { driveId, ytInfo, spInfo, LOCS, locByName, visited, CHAPTERS, PLAYERS, norm, playerByName, ready, roles, correctOf, autoRight, pointsFor, scoreboard, importRows, importTable, parseTSV, playable, SAMPLE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.GAME = api;
 })(typeof window !== 'undefined' ? window : globalThis);

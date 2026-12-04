@@ -7,3 +7,5 @@ Közös kvízjáték: a tévén (iPadről tükrözve) fut a közös képernyő, 
 
 A kérdések nincsenek a repóban. A játékmester a Tartalom fülön egy gombbal tölti le őket a kérdésgyűjtő táblázatból (webapp címe és játék token kell hozzá, mindkettő a táblázat Linkek lapján van), vagy kézzel illeszti be. Csak az ő böngészőjében tárolódnak.
 A telefonok és a tévés oldal közvetlenül (WebRTC, PeerJS) kapcsolódnak egymáshoz, saját szerver nincs.
+
+A kérdésekhez feltöltött fotók, videók és hangok privát Drive-fájlok maradnak: a kérdésgyűjtő webapp a játék tokenjével adja ki őket, a tévés oldal pedig az eszköz saját tárolójába (IndexedDB) menti. A YouTube- és Spotify-linkek beágyazva szólnak; zenekitalálós kérdésnél a cím és a kép a felfedésig rejtve marad.

@@ -6,16 +6,16 @@
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:,">
 <title>G40 – tévés képernyő</title>
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <div class="top" id="top"></div>
 <main id="app"></main>
-<script src="vendor/peerjs.min.js?v=4"></script>
-<script src="vendor/qrcode.js?v=4"></script>
-<script src="common.js?v=4"></script>
-<script src="game.js?v=4"></script>
-<script src="map-data.js?v=4"></script>
+<script src="vendor/peerjs.min.js?v=5"></script>
+<script src="vendor/qrcode.js?v=5"></script>
+<script src="common.js?v=5"></script>
+<script src="game.js?v=5"></script>
+<script src="map-data.js?v=5"></script>
 <script>
 /* Tévés (házigazda) oldal: ezt nyitjuk meg az iPaden, és tükrözzük a tévére.
    A játékállás az iPad böngészőjében van elmentve, a telefonok csak szavaznak. */
@@ -116,7 +116,8 @@ function render(){
   else if(S.screen==='scores')app.innerHTML=`<div class="panel"><h2 style="font-size:48px;margin:0 0 18px">Ki hol tart</h2>${lbBlock()}</div>`;
   else if(S.screen==='map')app.innerHTML=`<div class="panel"><h2 style="font-size:48px;margin:0 0 6px">${mapTitle()}</h2><p class="muted" style="margin:0 0 16px">A térkép sötéten indul. Egy helyszín akkor kap színt, amikor a hozzá tartozó kérdést megválaszoltátok.</p>${mapBlock()}</div>`;
   else if(S.screen==='content')app.innerHTML=content(qs);
-  else app.innerHTML=S.idx>=qs.length?end():play(qs);
+  else setApp(app,S.idx>=qs.length?end():play(qs));
+  mountMedia();mediaLine();
   showTimer();
   save();
 }
@@ -139,10 +140,115 @@ function home(qs){
     <div class="chips">${PLAYERS.map(p=>`<button class="chip ${S.off[p.id]?'off':''} ${keyOf[p.id]?'conn':''}" data-act="off" data-v="${p.id}">${esc(p.name)}</button>`).join('')}</div>
   </div></div>`;
 }
-function mediaBox(q){
-  if(!q.media)return '';
-  return q.media.t==='zene'?`<div class="media">Zene ${q.media.url?`<a href="${esc(q.media.url)}" target="_blank" rel="noopener">Megnyitás</a>`:'· a játékmester indítja a hangszórón'}</div>`
-    :`<div class="media">Fotó ${q.media.url?`<a href="${esc(q.media.url)}" target="_blank" rel="noopener">Megnyitás</a>`:'a képernyőn'}</div>`;
+/* ---------- média: feltöltött fájlok és zenelinkek ----------
+   A feltöltött fájlok privát Drive-fájlok. A kérdésgyűjtő webapp a játék tokenjével adja ki őket, darabokban;
+   az iPad a saját tárolójába (IndexedDB) menti, így a játék közben azonnal megjelennek. */
+const MEDIA=(()=>{
+  let dbp=null;const urls={},pending={};
+  const db=()=>dbp||(dbp=new Promise((res,rej)=>{const r=indexedDB.open('g40-media',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);}));
+  const tx=async(mode,fn)=>{const d=await db();return new Promise((res,rej)=>{const t=d.transaction('f',mode),rq=fn(t.objectStore('f'));t.oncomplete=()=>res(rq&&rq.result);t.onerror=t.onabort=()=>rej(t.error||new Error('Tárolási hiba.'));});};
+  const keys=()=>tx('readonly',s=>s.getAllKeys()).catch(()=>[]);
+  async function download(fid,onp){
+    const src=S.src||{};
+    if(!src.url||!src.token)throw new Error('Előbb add meg a webapp címét és a tokent a Tartalom fülön.');
+    const parts=[];let off=0,size=1,mime='',name='';
+    while(off<size){
+      let res;try{res=await fetch(src.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token:src.token,file:fid,off}),redirect:'follow',cache:'no-store'});}catch(e){throw new Error('Nincs kapcsolat a táblázattal.');}
+      let d;try{d=await res.json();}catch(e){throw new Error('Váratlan válasz a webapptól.');}
+      if(!d||!d.ok)throw new Error((d&&d.error)||'A webapp elutasította a kérést.');
+      if(typeof d.b64!=='string')throw new Error('A webapp régi verziója fut, fájlt még nem ad ki.');
+      const bin=atob(d.b64),a=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);
+      if(!a.length&&off<d.size)throw new Error('Üres darab érkezett.');
+      parts.push(a);off+=a.length;size=d.size;mime=d.mime||'';name=d.name||'';
+      if(onp)onp(off,size);
+    }
+    const rec={buf:await new Blob(parts).arrayBuffer(),mime,name};
+    await tx('readwrite',s=>s.put(rec,fid)).catch(()=>{});
+    return rec;
+  }
+  /* Egy fájl helyi címe: a tárolóból, vagy ha nincs meg, most letöltve. */
+  async function url(fid){
+    if(urls[fid])return urls[fid];
+    let rec=await tx('readonly',s=>s.get(fid)).catch(()=>null);
+    if(!rec)rec=await (pending[fid]||(pending[fid]=download(fid).finally(()=>{delete pending[fid];})));
+    return urls[fid]||(urls[fid]={u:URL.createObjectURL(new Blob([rec.buf],{type:rec.mime})),mime:rec.mime,name:rec.name});
+  }
+  const fids=()=>[...new Set((S.custom||[]).map(q=>q.media&&q.media.fid).filter(Boolean))];
+  /* A kérdésekhez tartozó összes fájl letöltése; a már nem használtakat törli. */
+  async function prefetch(onp){
+    const want=fids(),have=await keys();let ok=0,bad=0,last='';
+    for(const k of have)if(!want.includes(k))await tx('readwrite',s=>s.delete(k)).catch(()=>{});
+    for(let i=0;i<want.length;i++){
+      if(have.includes(want[i])){ok++;continue;}
+      if(onp)onp(i+1,want.length);
+      try{await (pending[want[i]]||(pending[want[i]]=download(want[i]).finally(()=>{delete pending[want[i]];})));ok++;}catch(e){bad++;last=e.message;}
+    }
+    return {ok,bad,total:want.length,last};
+  }
+  async function status(){const want=fids(),have=await keys();return {total:want.length,have:want.filter(k=>have.includes(k)).length};}
+  return {url,prefetch,status,fids};
+})();
+function linkEmbed(m){
+  const yt=GM.ytInfo(m.url),sp=GM.spInfo(m.url);
+  if(yt)return `<div class="yt"><div class="ytwin"><iframe src="https://www.youtube-nocookie.com/embed/${yt.id}?playsinline=1&rel=0&enablejsapi=1${yt.t?'&start='+yt.t:''}" title="Lejátszó" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe><div class="ytcover">♪</div></div>
+    <div class="mctl"><b class="mlabel">Zene</b><span class="mhint">Érintsd meg a lejátszás gombot. A videó a felfedésig rejtve marad.</span><button class="btn soft mtoggle" data-act="mtoggle">Megállítás</button></div></div>`;
+  if(sp)return `<div class="sp"><div class="spwin"><iframe src="https://open.spotify.com/embed/${sp.kind}/${sp.id}" title="Lejátszó" allow="autoplay; encrypted-media; clipboard-write" loading="eager"></iframe></div>
+    <div class="mctl"><b class="mlabel">Zene</b><span class="mhint">Érintsd meg a lejátszás gombot. A cím a felfedésig rejtve marad.</span></div></div>`;
+  return `<div class="mctl"><b class="mlabel">${m.t==='zene'?'Zene':'Link'}</b><a class="btn soft" href="${esc(m.url)}" target="_blank" rel="noopener">Megnyitás új lapon</a></div>`;
+}
+function mediaBox(q,revealed){
+  const m=q.media;if(!m)return '';
+  if(!m.fid&&!m.url)return `<div class="media">${m.t==='zene'?'Zene: a játékmester indítja a hangszórón':m.t==='video'?'A videó még nincs feltöltve':'A fotó még nincs feltöltve'}</div>`;
+  return `<div class="mslot ${m.t==='zene'&&!revealed?'hide':''}" data-mkey="${esc(q.id)}"></div>`;
+}
+/* A médiát csak egyszer építjük fel kérdésenként, hogy egy szavazat ne indítsa újra a lejátszást. */
+async function mountMedia(){
+  const slot=document.querySelector('#app .mslot');if(!slot||slot.dataset.filled)return;
+  const q=QS()[S.idx];if(!q||!q.media||slot.dataset.mkey!==q.id)return;
+  slot.dataset.filled='1';
+  const m=q.media;
+  slot.innerHTML=(m.fid?'<div class="mfile"><span class="mload">Betöltés…</span></div>':'')+(m.url?linkEmbed(m):'');
+  const f=slot.querySelector('.yt iframe');if(f)f.addEventListener('load',()=>ytListen(f));
+  if(m.fid)fillFile(slot.querySelector('.mfile'),m.fid);
+}
+async function fillFile(box,fid){
+  try{
+    const r=await MEDIA.url(fid);if(!box.isConnected)return;
+    if(/^video\//.test(r.mime))box.innerHTML=`<video controls playsinline preload="auto" src="${r.u}"></video>`;
+    else if(/^audio\//.test(r.mime))box.innerHTML=`<div class="mctl"><b class="mlabel">Hang</b><audio controls preload="auto" src="${r.u}"></audio></div>`;
+    else box.innerHTML=`<img data-act="zoom" src="${r.u}" alt="A kérdéshez feltöltött fotó">`;
+  }catch(e){
+    if(!box.isConnected)return;
+    box.innerHTML=`<div class="media" style="margin:0">Nem sikerült betölteni a fájlt. ${esc(e.message||'')} <button class="btn soft" data-act="mretry" data-v="${esc(fid)}">Újra</button></div>`;
+  }
+}
+/* YouTube: a lejátszó állapotát üzenetben kapjuk, így tudjuk, mikor szól, és meg tudjuk állítani. */
+function ytSend(f,o){try{f.contentWindow.postMessage(JSON.stringify(o),'https://www.youtube-nocookie.com');}catch(e){}}
+function ytListen(f){let n=0;const go=()=>{if(!f.isConnected||n++>5)return;ytSend(f,{event:'listening',id:1,channel:'widget'});setTimeout(go,700);};go();}
+window.addEventListener('message',e=>{
+  if(e.origin!=='https://www.youtube-nocookie.com')return;
+  const f=document.querySelector('#app .yt iframe');if(!f||e.source!==f.contentWindow)return;
+  let d;try{d=typeof e.data==='string'?JSON.parse(e.data):e.data;}catch(x){return;}
+  const st=d&&d.info&&d.info.playerState;if(st==null)return;
+  const y=f.closest('.yt');
+  if(st===1||st===3)y.classList.add('started','playing');else if(st===2||st===0||st===5||st===-1)y.classList.remove('playing');
+  const b=y.querySelector('.mtoggle');if(b)b.textContent=y.classList.contains('playing')?'Megállítás':'Folytatás';
+});
+/* Az #app frissítése úgy, hogy az éppen szóló média eleme a helyén maradjon. */
+function setApp(app,html){
+  const t=document.createElement('template');t.innerHTML=html;
+  const ns=t.content.querySelector('.mslot'),os=app.querySelector('.mslot');
+  const np=ns&&ns.parentNode,op=os&&os.parentNode;
+  if(!ns||!os||ns.dataset.mkey!==os.dataset.mkey||np.parentNode!==t.content||op.parentNode!==app){app.innerHTML=html;return;}
+  os.className=ns.className;
+  while(op.firstChild!==os)op.firstChild.remove();
+  while(np.firstChild!==ns)op.insertBefore(np.firstChild,os);
+  while(os.nextSibling)os.nextSibling.remove();
+  while(ns.nextSibling)op.appendChild(ns.nextSibling);
+  while(app.firstChild!==op)app.firstChild.remove();
+  while(t.content.firstChild!==np)app.insertBefore(t.content.firstChild,op);
+  while(op.nextSibling)op.nextSibling.remove();
+  while(np.nextSibling)app.appendChild(np.nextSibling);
 }
 function head(q,qs){
   const ch=GM.CHAPTERS.indexOf(q.kor);
@@ -163,7 +269,7 @@ function play(qs){
   let h=`<div class="panel">${head(q,qs)}`;
   if(q.kind==='kihivas'){
     const perf=playerByName(q.to);
-    h+=`<p class="muted" style="margin:14px 0 0">Kihívás · előadja: <b>${esc(q.to||'?')}</b> · ${teller}</p><h1 class="qtext">${esc(q.text)}</h1>
+    h+=`<p class="muted" style="margin:14px 0 0">Kihívás · előadja: <b>${esc(q.to||'?')}</b> · ${teller}</p><h1 class="qtext">${esc(q.text)}</h1>${mediaBox(q,!!res)}
     <div class="row"><div class="timer" id="timer">1:00</div><button class="btn soft" data-act="timer" data-v="60">60 mp indítása</button></div></div>
     <div class="scorebar"><b>Hány pontot ér az előadás?</b> <span class="muted">A mesélő dönt.</span>
       <div class="row pts" style="margin:12px 0">${[0,1,2].map(n=>`<button data-act="pts" data-v="${n}" class="${res&&res.pts===n?'on':''}">${n}</button>`).join('')}<span class="muted">${perf?esc(perf.name)+' kapja':'nincs ilyen játékos'}</span></div>
@@ -173,7 +279,7 @@ function play(qs){
   const isG=q.kind==='gabor',votes=S.votes[q.id]||{};
   const corr=res?res.correct:null,needPick=res&&corr==null;
   h+=`<p class="muted" style="margin:14px 0 0">${isG?'Gábor titokban választ a telefonján. A többiek azt tippelik, mit választott.':teller}</p>
-    <h1 class="qtext">${esc(q.text)}</h1>${mediaBox(q)}
+    <h1 class="qtext">${esc(q.text)}</h1>${mediaBox(q,!!(res&&corr!=null))}
     <div class="opts">${q.opts.map((o,i)=>`<${needPick?'button data-act="correct" data-v="'+i+'"':'div'} class="opt ${res&&corr!=null?(corr===i?'win':'dim'):''} ${needPick?'pick':''}"><span class="l o${i}">${L[i]}</span><span>${esc(o)}</span></${needPick?'button':'div'}>`).join('')}</div>
     ${res&&corr!=null&&q.story?`<div class="story"><b>A sztori:</b> ${esc(q.story)}</div>`:''}
     ${res&&corr!=null&&!q.story&&a?`<div class="story"><b>${esc(a.name)} elmeséli</b> egy percben, mi történt.</div>`:''}
@@ -207,18 +313,44 @@ function content(qs){
   const all=S.custom||GM.SAMPLE;
   return `<div class="panel"><h2 style="font-size:40px;margin:0 0 6px">${all.length} feladat, ebből ${qs.length} játszható</h2>
     <p class="muted" style="margin:0 0 14px">${S.custom?'A táblázatból betöltött tartalom, csak ezen az iPaden van elmentve.':'Mintakérdések. A saját kérdések nem kerülnek fel az internetre, csak ide kell beilleszteni őket.'}</p>
-    <div class="scroll"><table><thead><tr><th>#</th><th>Feladat</th><th>Típus</th><th>Mesélő</th><th>Korszak</th><th>Helyszín</th><th>Állapot</th></tr></thead><tbody>
-    ${all.map((q,i)=>`<tr><td>${i+1}</td><td>${esc(q.text)}</td><td>${esc(q.cat||'')}</td><td>${esc(q.author||'')}</td><td>${esc(q.kor||'')}</td><td>${q.loc?esc(locOf(q.loc).name):q.locUnknown?'<span class="badge warn">nem ismerem: '+esc(q.locUnknown)+'</span>':''}</td><td>${GM.ready(q)?'<span class="badge" style="background:#cdeedd">játszható</span>':'<span class="badge warn">hiányzik a négy válasz</span>'}</td></tr>`).join('')}
+    <div class="scroll"><table><thead><tr><th>#</th><th>Feladat</th><th>Típus</th><th>Mesélő</th><th>Korszak</th><th>Helyszín</th><th>Média</th><th>Állapot</th></tr></thead><tbody>
+    ${all.map((q,i)=>`<tr><td>${i+1}</td><td>${esc(q.text)}</td><td>${esc(q.cat||'')}</td><td>${esc(q.author||'')}</td><td>${esc(q.kor||'')}</td><td>${q.loc?esc(locOf(q.loc).name):q.locUnknown?'<span class="badge warn">nem ismerem: '+esc(q.locUnknown)+'</span>':''}</td><td>${mediaCell(q)}</td><td>${GM.ready(q)?'<span class="badge" style="background:#cdeedd">játszható</span>':'<span class="badge warn">hiányzik a négy válasz</span>'}</td></tr>`).join('')}
     </tbody></table></div></div>
     <div class="panel" style="margin-top:20px"><h3 style="font-size:30px">Élő kapcsolat a kérdésgyűjtő táblázattal</h3>
     <p class="muted">A kérdésgyűjtő webapp címe (a Linkek lap B1 cellája) és a játék tokenje (Linkek lap F1). Csak ezen az iPaden tárolódnak. A frissítés a táblázat aktuális állapotát tölti be, és a játékot az elejére állítja.</p>
     <label class="muted" for="srcurl">Webapp címe</label><input class="fld" id="srcurl" type="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec" value="${esc((S.src&&S.src.url)||'')}">
     <label class="muted" for="srctok">Játék token</label><input class="fld" id="srctok" type="password" autocomplete="off" value="${esc((S.src&&S.src.token)||'')}">
-    <div class="row" style="margin-top:10px"><button class="btn" data-act="sync">Frissítés a táblázatból</button><span class="muted">${S.syncAt?'Utoljára frissítve: '+esc(S.syncAt):'Még nem volt frissítés.'}</span></div></div>
+    <div class="row" style="margin-top:10px"><button class="btn" data-act="sync">Frissítés a táblázatból</button><span class="muted">${S.syncAt?'Utoljára frissítve: '+esc(S.syncAt):'Még nem volt frissítés.'}</span></div>
+    <div class="row" style="margin-top:14px"><button class="btn soft" data-act="mfetch">Fotók és videók letöltése</button><span class="muted" id="mediastat"></span></div>
+    <p class="muted" style="margin:10px 0 0">A feltöltött fotók, videók és hangok a frissítéskor erre az eszközre töltődnek le, és itt tárolódnak. A buli előtt az iPaden is nyomd meg a frissítést, és várd meg, amíg minden fájl megjön.</p></div>
     <div class="panel" style="margin-top:20px"><h3 style="font-size:30px">Vagy: beillesztés kézzel</h3>
     <p class="muted">Jelöld ki a Feladatok lap sorait a fejléccel együtt, másold ki, és illeszd be ide. Felismert oszlopok: Feladat rövid leírása, Feladat típusa, Ötletgazda, Kinek szól a kérdés, Korszak, Helyszín, Média, és a négy válaszhoz: A, B, C, D, Helyes (betű), Sztori, Link. Azok a kérdések játszhatók, amelyeknél mind a négy válasz ki van töltve.</p>
     <textarea id="paste" placeholder="Ide illeszd be a táblázat sorait"></textarea>
     <div class="row" style="margin-top:10px"><button class="btn" data-act="import">Beolvasás</button>${S.custom?'<button class="btn line" data-act="sample">Vissza a mintához</button>':''}</div></div>`;
+}
+function mediaCell(q){
+  const m=q.media;if(!m)return '';
+  const names={foto:'fotó',video:'videó',zene:'zene',link:'link'},out=[];
+  if(m.fid)out.push('feltöltött '+(names[m.t]||'fájl'));
+  if(m.url)out.push(GM.ytInfo(m.url)?'YouTube':GM.spInfo(m.url)?'Spotify':'link');
+  return out.length?esc(out.join(' + ')):'<span class="badge warn">'+(names[m.t]||'média')+' hiányzik</span>';
+}
+let mbusy=false;
+async function mediaLine(t){
+  const el=document.getElementById('mediastat');if(!el)return;
+  if(t){el.textContent=t;return;}
+  if(mbusy)return;
+  const st=await MEDIA.status();const e2=document.getElementById('mediastat');
+  if(e2&&!mbusy)e2.textContent=st.total?st.have+' / '+st.total+' fájl van letöltve erre az eszközre.':'A kérdésekhez nincs feltöltött fájl.';
+}
+async function fetchMedia(quiet){
+  if(mbusy)return;
+  if(!MEDIA.fids().length){if(!quiet)toast('A kérdésekhez nincs feltöltött fájl.');return;}
+  mbusy=true;
+  const r=await MEDIA.prefetch((i,n)=>mediaLine('Letöltés: '+i+' / '+n+' fájl…'));
+  mbusy=false;mediaLine();
+  toast(r.bad?r.bad+' fájl nem jött le. '+r.last:r.ok+' médiafájl letöltve erre az eszközre');
+  if(!r.bad)document.querySelectorAll('#app [data-act="mretry"]').forEach(x=>x.click());
 }
 function toast(t){const e=document.createElement('div');e.className='toast';e.textContent=t;document.body.appendChild(e);setTimeout(()=>e.remove(),3200);}
 
@@ -243,7 +375,7 @@ async function sync(b){
     const n=new Date();S.syncAt=n.toLocaleDateString('hu-HU')+' '+n.toLocaleTimeString('hu-HU',{hour:'2-digit',minute:'2-digit'});
     toast(out.length+' feladat letöltve, ebből '+GM.playable(out).length+' játszható');
   }catch(err){toast(err&&err.message==='Failed to fetch'?'Nem érem el a táblázatot. Van internet?':(err.message||'Nem sikerült a frissítés.'));}
-  syncing=false;render();push();
+  syncing=false;render();push();fetchMedia(true);
 }
 
 /* ---------- időzítő ---------- */
@@ -256,6 +388,10 @@ document.addEventListener('click',e=>{
   const act=b.dataset.act,v=b.dataset.v,qs=QS(),q=qs[S.idx];
   let r=q?S.results[q.id]:null;
   if(act==='timer'){startTimer(+v);return;}
+  if(act==='zoom'){b.closest('.mfile').classList.toggle('zoom');return;}
+  if(act==='mtoggle'){const y=b.closest('.yt'),f=y&&y.querySelector('iframe');if(f)ytSend(f,{event:'command',func:y.classList.contains('playing')?'pauseVideo':'playVideo',args:[]});return;}
+  if(act==='mretry'){const box=b.closest('.mfile');box.innerHTML='<span class="mload">Betöltés…</span>';fillFile(box,v);return;}
+  if(act==='mfetch'){fetchMedia(false);return;}
   if(act==='sync'){sync(b);return;}
   if(act==='reset'){if(!armed){armed=true;b.textContent='Biztos? Érintsd meg újra';return;}armed=false;S.idx=0;S.phase='chapter';S.results={};S.votes={};S.screen='home';}
   else armed=false;
