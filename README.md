@@ -5,5 +5,5 @@ Közös kvízjáték: a tévén (iPadről tükrözve) fut a közös képernyő, 
 - `host.html` – tévés képernyő (ezt nyitja meg a játékmester az iPaden)
 - `index.html` – telefonos választó (a tévén látható QR-kód erre mutat)
 
-A kérdések nincsenek a repóban. A játékmester a Tartalom fülön illeszti be őket a táblázatból, és csak az ő böngészőjében tárolódnak.
+A kérdések nincsenek a repóban. A játékmester a Tartalom fülön egy gombbal tölti le őket a kérdésgyűjtő táblázatból (webapp címe és játék token kell hozzá, mindkettő a táblázat Linkek lapján van), vagy kézzel illeszti be. Csak az ő böngészőjében tárolódnak.
 A telefonok és a tévés oldal közvetlenül (WebRTC, PeerJS) kapcsolódnak egymáshoz, saját szerver nincs.

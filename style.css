@@ -215,3 +215,6 @@ body.phone .eyebrow{color:var(--sun)}
 @media (prefers-reduced-motion:no-preference){.opt.win,.pb.win{animation:pop .4s}}
 @media (prefers-reduced-motion:reduce){.confetti{display:none}.btn,.pb{transition:none}}
 @keyframes pop{40%{transform:scale(1.05) rotate(-1deg)}}
+
+.fld{display:block;width:100%;font:18px ui-monospace,Menlo,monospace;border:3px solid var(--ink);border-radius:12px;padding:10px;background:#fff;color:var(--ink);margin:4px 0 12px}
+.fld:focus-visible{outline:4px solid var(--sun);outline-offset:3px}

@@ -94,15 +94,19 @@
     return rows;
   }
 
-  function importRows(text) {
-    const rows = parseTSV(text);
+  function importRows(text) { return importTable(parseTSV(text)); }
+
+  /* Sorok tömbjéből (fejléc + sorok) olvas: a beillesztett szöveg és az élő táblázat is ide fut be. */
+  function importTable(rows) {
+    if (!Array.isArray(rows)) throw new Error('Nem táblázatot kaptam.');
+    rows = rows.map((r) => (Array.isArray(r) ? r.map((x) => (x == null ? '' : String(x))) : []));
     if (rows.length < 2) throw new Error('Legalább a fejléc és egy sor kell.');
     const hd = rows[0].map(norm);
     const col = (...names) => { for (const n of names) { const i = hd.indexOf(norm(n)); if (i >= 0) return i; } return -1; };
     const c = {
       text: col('Feladat rövid leírása', 'Feladat'), cat: col('Feladat típusa'), author: col('Ötletgazda'), to: col('Kinek szól a kérdés'),
       kor: col('Korszak'), loc: col('Helyszín'), A: col('A'), B: col('B'), C: col('C'), D: col('D'), ok: col('Helyes'), story: col('Sztori'),
-      link: col('Link', 'Média link'), media: col('Média'), no: col('No'),
+      link: col('Link', 'Média link'), media: col('Média'), no: col('No', 'ID'),
     };
     if (c.text < 0) throw new Error('Nem találom a „Feladat rövid leírása” oszlopot a fejlécben.');
     const g = (r, i) => (i >= 0 ? (r[i] || '').trim() : '');
@@ -144,6 +148,6 @@
     { id: 's5', author: 'Ági', kind: 'kihivas', cat: 'találós', kor: 'apuka', text: 'Mutasd be 30 másodpercben a kedvenc filmkarakteredet!', to: 'Dani', sample: true },
   ];
 
-  const api = { LOCS, locByName, visited, CHAPTERS, PLAYERS, norm, playerByName, ready, roles, correctOf, autoRight, pointsFor, scoreboard, importRows, parseTSV, playable, SAMPLE };
+  const api = { LOCS, locByName, visited, CHAPTERS, PLAYERS, norm, playerByName, ready, roles, correctOf, autoRight, pointsFor, scoreboard, importRows, importTable, parseTSV, playable, SAMPLE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.GAME = api;
 })(typeof window !== 'undefined' ? window : globalThis);

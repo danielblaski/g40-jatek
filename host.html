@@ -6,16 +6,16 @@
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:,">
 <title>G40 – tévés képernyő</title>
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <div class="top" id="top"></div>
 <main id="app"></main>
-<script src="vendor/peerjs.min.js?v=3"></script>
-<script src="vendor/qrcode.js?v=3"></script>
-<script src="common.js?v=3"></script>
-<script src="game.js?v=3"></script>
-<script src="map-data.js?v=3"></script>
+<script src="vendor/peerjs.min.js?v=4"></script>
+<script src="vendor/qrcode.js?v=4"></script>
+<script src="common.js?v=4"></script>
+<script src="game.js?v=4"></script>
+<script src="map-data.js?v=4"></script>
 <script>
 /* Tévés (házigazda) oldal: ezt nyitjuk meg az iPaden, és tükrözzük a tévére.
    A játékállás az iPad böngészőjében van elmentve, a telefonok csak szavaznak. */
@@ -206,16 +206,45 @@ function end(){
 function content(qs){
   const all=S.custom||GM.SAMPLE;
   return `<div class="panel"><h2 style="font-size:40px;margin:0 0 6px">${all.length} feladat, ebből ${qs.length} játszható</h2>
-    <p class="muted" style="margin:0 0 14px">${S.custom?'Beillesztett tartalom a táblázatból, csak ezen az iPaden van elmentve.':'Mintakérdések. A saját kérdések nem kerülnek fel az internetre, csak ide kell beilleszteni őket.'}</p>
+    <p class="muted" style="margin:0 0 14px">${S.custom?'A táblázatból betöltött tartalom, csak ezen az iPaden van elmentve.':'Mintakérdések. A saját kérdések nem kerülnek fel az internetre, csak ide kell beilleszteni őket.'}</p>
     <div class="scroll"><table><thead><tr><th>#</th><th>Feladat</th><th>Típus</th><th>Mesélő</th><th>Korszak</th><th>Helyszín</th><th>Állapot</th></tr></thead><tbody>
     ${all.map((q,i)=>`<tr><td>${i+1}</td><td>${esc(q.text)}</td><td>${esc(q.cat||'')}</td><td>${esc(q.author||'')}</td><td>${esc(q.kor||'')}</td><td>${q.loc?esc(locOf(q.loc).name):q.locUnknown?'<span class="badge warn">nem ismerem: '+esc(q.locUnknown)+'</span>':''}</td><td>${GM.ready(q)?'<span class="badge" style="background:#cdeedd">játszható</span>':'<span class="badge warn">hiányzik a négy válasz</span>'}</td></tr>`).join('')}
     </tbody></table></div></div>
-    <div class="panel" style="margin-top:20px"><h3 style="font-size:30px">Tartalom frissítése a táblázatból</h3>
+    <div class="panel" style="margin-top:20px"><h3 style="font-size:30px">Élő kapcsolat a kérdésgyűjtő táblázattal</h3>
+    <p class="muted">A kérdésgyűjtő webapp címe (a Linkek lap B1 cellája) és a játék tokenje (Linkek lap F1). Csak ezen az iPaden tárolódnak. A frissítés a táblázat aktuális állapotát tölti be, és a játékot az elejére állítja.</p>
+    <label class="muted" for="srcurl">Webapp címe</label><input class="fld" id="srcurl" type="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec" value="${esc((S.src&&S.src.url)||'')}">
+    <label class="muted" for="srctok">Játék token</label><input class="fld" id="srctok" type="password" autocomplete="off" value="${esc((S.src&&S.src.token)||'')}">
+    <div class="row" style="margin-top:10px"><button class="btn" data-act="sync">Frissítés a táblázatból</button><span class="muted">${S.syncAt?'Utoljára frissítve: '+esc(S.syncAt):'Még nem volt frissítés.'}</span></div></div>
+    <div class="panel" style="margin-top:20px"><h3 style="font-size:30px">Vagy: beillesztés kézzel</h3>
     <p class="muted">Jelöld ki a Feladatok lap sorait a fejléccel együtt, másold ki, és illeszd be ide. Felismert oszlopok: Feladat rövid leírása, Feladat típusa, Ötletgazda, Kinek szól a kérdés, Korszak, Helyszín, Média, és a négy válaszhoz: A, B, C, D, Helyes (betű), Sztori, Link. Azok a kérdések játszhatók, amelyeknél mind a négy válasz ki van töltve.</p>
     <textarea id="paste" placeholder="Ide illeszd be a táblázat sorait"></textarea>
     <div class="row" style="margin-top:10px"><button class="btn" data-act="import">Beolvasás</button>${S.custom?'<button class="btn line" data-act="sample">Vissza a mintához</button>':''}</div></div>`;
 }
 function toast(t){const e=document.createElement('div');e.className='toast';e.textContent=t;document.body.appendChild(e);setTimeout(()=>e.remove(),3200);}
+
+/* ---------- élő táblázat ---------- */
+let syncing=false;
+function keepSrc(){const u=document.getElementById('srcurl'),t=document.getElementById('srctok');if(u&&t){S.src={url:u.value.trim(),token:t.value.trim()};save();}}
+document.addEventListener('input',e=>{if(e.target&&(e.target.id==='srcurl'||e.target.id==='srctok'))keepSrc();});
+async function sync(b){
+  if(syncing)return;
+  keepSrc();const src=S.src||{};
+  if(!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(src.url||'')){toast('A webapp címe /exec végű script.google.com cím legyen.');return;}
+  if((src.token||'').length<16){toast('Add meg a játék tokenjét (Linkek lap, F1).');return;}
+  if(Object.keys(S.results).length&&!armed){armed=true;b.textContent='A játék elölről indul. Érintsd meg újra';return;}
+  armed=false;syncing=true;b.disabled=true;b.textContent='Letöltés…';
+  try{
+    const res=await fetch(src.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token:src.token}),redirect:'follow',cache:'no-store'});
+    if(!res.ok)throw new Error('A táblázat nem válaszolt ('+res.status+').');
+    let d;try{d=await res.json();}catch(e){throw new Error('Váratlan válasz jött. Jó a webapp címe?');}
+    if(!d||!d.ok)throw new Error((d&&d.error)||'A táblázat elutasította a kérést.');
+    const out=GM.importTable(d.rows);
+    S.custom=out;S.idx=0;S.phase='chapter';S.results={};S.votes={};
+    const n=new Date();S.syncAt=n.toLocaleDateString('hu-HU')+' '+n.toLocaleTimeString('hu-HU',{hour:'2-digit',minute:'2-digit'});
+    toast(out.length+' feladat letöltve, ebből '+GM.playable(out).length+' játszható');
+  }catch(err){toast(err&&err.message==='Failed to fetch'?'Nem érem el a táblázatot. Van internet?':(err.message||'Nem sikerült a frissítés.'));}
+  syncing=false;render();push();
+}
 
 /* ---------- időzítő ---------- */
 function showTimer(){const el=document.getElementById('timer');if(!el)return;if(timer){el.textContent=Math.floor(tLeft/60)+':'+String(tLeft%60).padStart(2,'0');el.classList.toggle('low',tLeft<=5);}}
@@ -227,6 +256,7 @@ document.addEventListener('click',e=>{
   const act=b.dataset.act,v=b.dataset.v,qs=QS(),q=qs[S.idx];
   let r=q?S.results[q.id]:null;
   if(act==='timer'){startTimer(+v);return;}
+  if(act==='sync'){sync(b);return;}
   if(act==='reset'){if(!armed){armed=true;b.textContent='Biztos? Érintsd meg újra';return;}armed=false;S.idx=0;S.phase='chapter';S.results={};S.votes={};S.screen='home';}
   else armed=false;
   if(act==='newroom'){S.room=rand();save();location.reload();return;}
