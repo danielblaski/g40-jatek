@@ -6,16 +6,16 @@
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:,">
 <title>G40 – tévés képernyő</title>
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <div class="top" id="top"></div>
 <main id="app"></main>
-<script src="vendor/peerjs.min.js?v=6"></script>
-<script src="vendor/qrcode.js?v=6"></script>
-<script src="common.js?v=6"></script>
-<script src="game.js?v=6"></script>
-<script src="map-data.js?v=6"></script>
+<script src="vendor/peerjs.min.js?v=7"></script>
+<script src="vendor/qrcode.js?v=7"></script>
+<script src="common.js?v=7"></script>
+<script src="game.js?v=7"></script>
+<script src="map-data.js?v=7"></script>
 <script>
 /* Tévés (házigazda) oldal: ezt nyitjuk meg az iPaden, és tükrözzük a tévére.
    A játékállás az iPad böngészőjében van elmentve, a telefonok csak szavaznak. */
@@ -46,8 +46,9 @@ const whoMsg=()=>({t:'who',players:PLAYERS.map(p=>({id:p.id,name:p.name,on:!!key
 function onMsg(k,m){
   if(!m||typeof m!=='object')return;
   if(m.t==='hello'){
+    const was=who[k];if(was&&keyOf[was]===k){delete keyOf[was];delete who[k];}
     const p=PLAYERS.find(x=>x.id===m.pid);
-    if(!p){H.send(k,whoMsg());return;}
+    if(!p){H.send(k,whoMsg());render();return;}
     who[k]=p.id;keyOf[p.id]=k;render();push();return;
   }
   const pid=who[k];if(!pid)return;
