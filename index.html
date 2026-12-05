@@ -7,12 +7,12 @@
 <meta name="theme-color" content="#14213d">
 <link rel="icon" href="data:,">
 <title>G40 – a te kártyád</title>
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=9">
 </head>
 <body class="phone">
 <div class="pw" id="app"></div>
-<script src="vendor/peerjs.min.js?v=8"></script>
-<script src="common.js?v=8"></script>
+<script src="vendor/peerjs.min.js?v=9"></script>
+<script src="common.js?v=9"></script>
 <script>
 /* Telefonos oldal: mindenkinek a saját A–D választója. A kérdés szövege és a válaszok a tévés oldaltól jönnek. */
 const {PLAYERS,esc}=G40, L=G40.LETTERS;
@@ -33,6 +33,7 @@ function connect(){
       if(m.t==='who'){players=m.players;if(!pid)render();}
       if(m.t==='s'){const was=st;st=m;render();
         if(m.phase==='reveal'&&m.ok&&!(was&&was.phase==='reveal'&&was.n===m.n))G40.confetti(50);
+        else if(m.phase==='reveal'&&m.q&&m.q.kind==='kepes'&&m.delta>0&&was&&was.phase==='reveal'&&was.n===m.n&&!(was.delta>0))G40.confetti(50);
         if(m.phase==='end'&&!(was&&was.phase==='end'))G40.confetti(90);}
     },
   });
@@ -63,7 +64,23 @@ function render(){
   else h+=question();
   app.innerHTML=h+foot();
 }
+/* Képes kérdés: a mesélő élőben kérdez a tévén látható képről, és ő osztja a pontot. */
+function kepes(){
+  const reveal=st.phase==='reveal',role=st.role,tn=esc(st.teller||'A mesélő');
+  let h=`<p class="eyebrow">${st.n}. kérdés a ${st.total}-ből</p><div class="ptext">${esc(st.q.text)}</div>`;
+  if(role==='teller'){
+    if(!reveal)h+=`<div class="pban"><b>Te kérdezel</b><span>Tedd fel a kérdésed a tévén látható képről. Ha megvan a válasz, itt jelölheted meg, ki kap pontot.</span></div>`;
+    else h+=`<div class="pban"><b>Ki kap pontot?</b><span>Érintsd meg azok nevét, akik szerinted megérdemlik. Újabb érintéssel visszaveheted.</span></div>
+      <div class="names award">${(st.award||[]).map(p=>`<button class="${p.on?'on':''}" data-act="award" data-v="${p.id}">${esc(p.name)}${p.on?' ✓':''}</button>`).join('')}</div>`;
+  }else if(role==='off')h+=`<div class="pnote">Közös telefonon játszol, itt nincs teendőd.</div>`;
+  else if(!reveal)h+=`<div class="pban"><b>${tn} kérdez</b><span>Figyeld a képet a tévén, és válaszolj hangosan. Itt most nem kell szavaznod, a pontot a mesélő osztja.</span></div>`;
+  else h+=`<div class="res ${st.delta>0?'good':'neu'}">${st.delta>0?'Pontot kaptál! · +'+st.delta+' pont':'A mesélő osztja a pontokat…'}</div>`;
+  if(reveal&&st.place)h+=`<div class="pnote">Új szín a térképen: <b>${esc(st.place)}</b></div>`;
+  if(reveal&&st.story)h+=`<div class="pnote">${esc(st.story)}</div>`;
+  return h;
+}
 function question(){
+  if(st.q.kind==='kepes')return kepes();
   const q=st.q,reveal=st.phase==='reveal',role=st.role;
   let h=`<p class="eyebrow">${st.n}. kérdés a ${st.total}-ből</p><div class="ptext">${esc(q.text)}</div>`;
   const can=!reveal&&q.opts&&(role==='tip'||role==='secret');
@@ -98,6 +115,7 @@ document.addEventListener('click',e=>{
   if(a==='pick')choose(v);
   if(a==='switch')switchName();
   if(a==='vote')vote(+v);
+  if(a==='award'&&C)C.send({t:'award',pid:v});
 });
 try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{});}catch(e){}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{});}catch(e){}if(C&&pid)C.send({t:'hello',pid});}});

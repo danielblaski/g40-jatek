@@ -6,18 +6,18 @@
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:,">
 <title>G40 – tévés képernyő</title>
-<link rel="stylesheet" href="style.css?v=8">
-<link rel="stylesheet" href="mask.css?v=8">
+<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="mask.css?v=9">
 </head>
 <body>
 <div class="top" id="top"></div>
 <main id="app"></main>
-<script src="vendor/peerjs.min.js?v=8"></script>
-<script src="vendor/qrcode.js?v=8"></script>
-<script src="common.js?v=8"></script>
-<script src="game.js?v=8"></script>
-<script src="mask.js?v=8"></script>
-<script src="map-data.js?v=8"></script>
+<script src="vendor/peerjs.min.js?v=9"></script>
+<script src="vendor/qrcode.js?v=9"></script>
+<script src="common.js?v=9"></script>
+<script src="game.js?v=9"></script>
+<script src="mask.js?v=9"></script>
+<script src="map-data.js?v=9"></script>
 <script>
 /* Tévés (házigazda) oldal: ezt nyitjuk meg az iPaden, és tükrözzük a tévére.
    A játékállás az iPad böngészőjében van elmentve, a telefonok csak szavaznak. */
@@ -54,9 +54,18 @@ function onMsg(k,m){
     who[k]=p.id;keyOf[p.id]=k;render();push();return;
   }
   const pid=who[k];if(!pid)return;
+  if(m.t==='award'){
+    /* Képes kérdés: a mesélő a saját telefonján jelöli, ki kap pontot. */
+    const q=QS()[S.idx],res=q&&S.results[q.id];
+    if(S.screen==='play'&&q&&q.kind==='kepes'&&res&&roleOf(pid,q)==='teller'&&GM.roles(q,S.off).tippers.some(p=>p.id===m.pid)){
+      res.right=res.right||[];const i=res.right.indexOf(m.pid);if(i>=0)res.right.splice(i,1);else res.right.push(m.pid);
+      save();render();push();
+    }else H.send(k,stateFor(pid));
+    return;
+  }
   if(m.t==='vote'){
     const qs=QS(),q=qs[S.idx];
-    const ok=S.screen==='play'&&q&&S.phase==='q'&&!S.results[q.id]&&GM.ready(q)&&q.kind!=='kihivas'&&Number.isInteger(m.v)&&m.v>=0&&m.v<4;
+    const ok=S.screen==='play'&&q&&S.phase==='q'&&!S.results[q.id]&&GM.ready(q)&&q.kind!=='kihivas'&&q.kind!=='kepes'&&Number.isInteger(m.v)&&m.v>=0&&m.v<4;
     const role=ok&&roleOf(pid,q);
     if(ok&&(role==='tip'||role==='secret')){(S.votes[q.id]=S.votes[q.id]||{})[pid]=m.v;save();render();push();}
     else H.send(k,stateFor(pid));
@@ -79,6 +88,7 @@ function stateFor(pid){
   const voters=r.tippers.map(p=>p.id).concat(r.secret?[r.secret]:[]);
   const out={...base,phase:res?'reveal':'q',n:S.idx+1,total:qs.length,q:{text:q.text,opts:q.opts||null,kind:q.kind},role:roleOf(pid,q),
     my:votes[pid]!=null?votes[pid]:null,done:voters.filter(id=>votes[id]!=null).length,need:voters.length,teller:r.teller?r.teller.name:(q.author||'')};
+  if(res&&q.kind==='kepes'&&out.role==='teller')out.award=r.tippers.map(p=>({id:p.id,name:p.name,on:(res.right||[]).includes(p.id)}));
   if(res){out.correct=res.correct;out.ok=(res.right||[]).includes(pid);out.delta=GM.pointsFor(pid,q,res,S.off);out.story=q.story||'';if(q.loc)out.place=locOf(q.loc).name;}
   return out;
 }
@@ -286,6 +296,21 @@ function play(qs){
       <div class="row"><button class="btn big" data-act="next">Tovább</button><button class="btn soft" data-act="prev">Vissza</button></div></div>`;
     return h;
   }
+  if(q.kind==='kepes'){
+    const rt=res?(res.right||[]):[],tn=a?esc(a.name):'A mesélő',masked=!!(q.media&&q.media.mask);
+    h+=`<p class="muted" style="margin:14px 0 0">Képes kérdés · <b>${tn}</b> kérdez a képről, és ő dönti el, ki kap pontot.</p>
+      <h1 class="qtext">${esc(q.text)}</h1>${mediaBox(q,!!res)}
+      ${res&&q.story?`<div class="story"><b>A sztori:</b> ${esc(q.story)}</div>`:''}
+      ${res&&q.loc?`<div class="newplace"><div><p class="eyebrow">Új szín a térképen</p><h2>${esc(locOf(q.loc).name)}</h2></div>${MAPD?mapSvg(MAPD.eu.pins[q.loc]?MAPD.eu:MAPD.world,visitedNow(),q.loc,MAPD.eu.pins[q.loc]?7:6):''}</div>`:''}</div>`;
+    if(!res)h+=`<div class="scorebar"><div class="row" style="justify-content:space-between"><div><b>${tn} felteszi a kérdését.</b> <span class="muted">Válaszoljatok hangosan. Ha megvan a válasz, jöhet a pontozás.</span></div>
+      <div class="row"><button class="btn big" data-act="reveal">${masked?'Felfedés és pontozás':'Pontozás'}</button></div></div>
+      <div class="row" style="margin-top:12px"><button class="btn soft" data-act="prev">Vissza</button></div></div>`;
+    else h+=`<div class="scorebar"><div class="row" style="justify-content:space-between"><b>Ki kap pontot? <span class="muted" style="font-weight:600">${a&&keyOf[a.id]?tn+' a telefonján jelöli, de itt is megérinthetitek a neveket.':'Érintsétek meg azok nevét, akiknek '+tn+' pontot ad.'}</span></b>
+      <div class="row"><button class="btn soft" data-act="all">Mindenki</button><button class="btn soft" data-act="none">Senki</button></div></div>
+      <div class="chips">${r.tippers.map(p=>`<button class="chip ${rt.includes(p.id)?'on':''}" data-act="tog" data-v="${p.id}">${esc(p.name)}${rt.includes(p.id)?' · +1':''}</button>`).join('')}</div>
+      <div class="row"><button class="btn big" data-act="next">Tovább</button><button class="btn soft" data-act="undo">Vissza a kérdéshez</button></div></div>`;
+    return h;
+  }
   const isG=q.kind==='gabor',votes=S.votes[q.id]||{};
   const corr=res?res.correct:null,needPick=res&&corr==null;
   h+=`<p class="muted" style="margin:14px 0 0">${isG?'Gábor titokban választ a telefonján. A többiek azt tippelik, mit választott.':teller}</p>
@@ -324,7 +349,7 @@ function content(qs){
   return `<div class="panel"><h2 style="font-size:40px;margin:0 0 6px">${all.length} feladat, ebből ${qs.length} játszható</h2>
     <p class="muted" style="margin:0 0 14px">${S.custom?'A táblázatból betöltött tartalom, csak ezen az iPaden van elmentve.':'Mintakérdések. A saját kérdések nem kerülnek fel az internetre, csak ide kell beilleszteni őket.'}</p>
     <div class="scroll"><table><thead><tr><th>#</th><th>Feladat</th><th>Típus</th><th>Mesélő</th><th>Korszak</th><th>Helyszín</th><th>Média</th><th>Állapot</th></tr></thead><tbody>
-    ${all.map((q,i)=>`<tr><td>${i+1}</td><td>${esc(q.text)}</td><td>${esc(q.cat||'')}</td><td>${esc(q.author||'')}</td><td>${esc(q.kor||'')}</td><td>${q.loc?esc(locOf(q.loc).name):q.locUnknown?'<span class="badge warn">nem ismerem: '+esc(q.locUnknown)+'</span>':''}</td><td>${mediaCell(q)}</td><td>${GM.ready(q)?'<span class="badge" style="background:#cdeedd">játszható</span>':'<span class="badge warn">hiányzik a négy válasz</span>'}</td></tr>`).join('')}
+    ${all.map((q,i)=>`<tr><td>${i+1}</td><td>${esc(q.text)}</td><td>${esc(q.cat||'')}</td><td>${esc(q.author||'')}</td><td>${esc(q.kor||'')}</td><td>${q.loc?esc(locOf(q.loc).name):q.locUnknown?'<span class="badge warn">nem ismerem: '+esc(q.locUnknown)+'</span>':''}</td><td>${mediaCell(q)}</td><td>${GM.ready(q)?'<span class="badge" style="background:#cdeedd">játszható</span>':'<span class="badge warn">'+(q.kind==='kepes'?'hiányzik a kép':'hiányzik a négy válasz')+'</span>'}</td></tr>`).join('')}
     </tbody></table></div></div>
     <div class="panel" style="margin-top:20px"><h3 style="font-size:30px">Élő kapcsolat a kérdésgyűjtő táblázattal</h3>
     <p class="muted">A kérdésgyűjtő webapp címe (a Linkek lap B1 cellája) és a játék tokenje (Linkek lap F1). Csak ezen az iPaden tárolódnak. A frissítés a táblázat aktuális állapotát tölti be, és a játékot az elejére állítja.</p>

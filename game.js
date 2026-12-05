@@ -29,7 +29,8 @@
   /* Azok a helyszínek, amelyekhez már megválaszolt kérdés tartozik, a megválaszolás sorrendjében. */
   const visited = (qs, results) => { const out = []; qs.forEach((q) => { if (q.loc && results[q.id] && !out.includes(q.loc)) out.push(q.loc); }); return out; };
 
-  const ready = (q) => q.kind === 'kihivas' || (Array.isArray(q.opts) && q.opts.length === 4 && q.opts.every(Boolean));
+  /* Képes kérdés: csak kép van, a mesélő élőben kérdez, és ő osztja a pontot. */
+  const ready = (q) => q.kind === 'kihivas' || (q.kind === 'kepes' && !!(q.media && q.media.fid)) || (Array.isArray(q.opts) && q.opts.length === 4 && q.opts.every(Boolean));
 
   /* Ki tippel, ki a „titkos választó”, ki a mesélő. */
   function roles(q, off) {
@@ -44,7 +45,7 @@
 
   /* A helyes betű: a táblázatban megadott, vagy a titkos választó szavazata. */
   function correctOf(q, votes, off) {
-    if (q.kind === 'kihivas') return null;
+    if (q.kind === 'kihivas' || q.kind === 'kepes') return null;
     if (q.correct != null) return q.correct;
     const r = roles(q, off);
     return r.secret && votes && votes[r.secret] != null ? votes[r.secret] : null;
@@ -61,6 +62,7 @@
   function pointsFor(pid, q, res, off) {
     if (!res) return 0;
     if (q.kind === 'kihivas') { const perf = playerByName(q.to); return perf && perf.id === pid ? res.pts || 0 : 0; }
+    if (q.kind === 'kepes') return (res.right || []).includes(pid) ? 1 : 0;
     const r = roles(q, off), right = res.right || [];
     let pts = right.includes(pid) ? 1 : 0;
     const n = r.tippers.length;
@@ -140,7 +142,7 @@
       const text = g(r, c.text);
       if (!text || /^PÉLDA/i.test(text)) return;
       const cat = g(r, c.cat), k = norm(cat);
-      const kind = /mutogat|kihiv|szerep/.test(k) ? 'kihivas' : /valasztana|gabor-kor/.test(k) ? 'gabor' : 'abcd';
+      const kind = /kepes/.test(k) ? 'kepes' : /mutogat|kihiv|szerep/.test(k) ? 'kihivas' : /valasztana|gabor-kor/.test(k) ? 'gabor' : 'abcd';
       const opts = [g(r, c.A), g(r, c.B), g(r, c.C), g(r, c.D)];
       const okL = g(r, c.ok).toUpperCase(), ok = 'ABCD'.indexOf(okL.charAt(0));
       const q = { id: 'r' + (g(r, c.no) || ri), author: g(r, c.author), kind, cat, kor: norm(g(r, c.kor)), text, story: g(r, c.story) };
