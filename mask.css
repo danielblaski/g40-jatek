@@ -1,0 +1,9 @@
+/* G40 takarás-kijelölő: a tévés oldal és a kérdésgyűjtő felület közösen használja. */
+.mk-seg{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
+.mk-seg button{font:inherit;font-weight:700;font-size:15px;border:2px solid #cdd5e0;background:#f5f7fa;color:#14213d;border-radius:99px;padding:9px 14px;cursor:pointer}
+.mk-seg button.on{background:#14213d;border-color:#14213d;color:#fff}
+.mk-stage{position:relative;display:inline-block;max-width:100%;line-height:0;touch-action:none;user-select:none;-webkit-user-select:none;cursor:crosshair;border-radius:10px;overflow:hidden}
+.mk-stage canvas{display:block;max-width:100%;max-height:60vh;width:auto;height:auto}
+.mk-rect{position:absolute;border:3px dashed #fff;box-shadow:0 0 0 2px rgba(0,0,0,.55);box-sizing:border-box;pointer-events:none}
+.mk-x{position:absolute;top:-2px;right:-2px;width:34px;height:34px;border:0;border-radius:0 0 0 10px;background:#e4572e;color:#fff;font:800 22px/1 system-ui,sans-serif;cursor:pointer;pointer-events:auto}
+.mk-hint{margin:8px 0 0;color:#56627c;font-size:15px;line-height:1.4}

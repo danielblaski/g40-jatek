@@ -131,7 +131,7 @@
     const c = {
       text: col('Feladat rövid leírása', 'Feladat'), cat: col('Feladat típusa'), author: col('Ötletgazda'), to: col('Kinek szól a kérdés'),
       kor: col('Korszak'), loc: col('Helyszín'), A: col('A'), B: col('B'), C: col('C'), D: col('D'), ok: col('Helyes'), story: col('Sztori'),
-      link: col('Link', 'Média link'), media: col('Média'), no: col('No', 'ID'), file: col('Fájl link'), fname: col('Fájl'),
+      link: col('Link', 'Média link'), media: col('Média'), no: col('No', 'ID'), file: col('Fájl link'), fname: col('Fájl'), mask: col('Takarás'),
     };
     if (c.text < 0) throw new Error('Nem találom a „Feladat rövid leírása” oszlopot a fejlécben.');
     const g = (r, i) => (i >= 0 ? (r[i] || '').trim() : '');
@@ -156,6 +156,9 @@
       if (!t && fid) t = /\.(mp4|mov|m4v|webm)$/i.test(fn) ? 'video' : /\.(mp3|m4a|wav|aac|ogg)$/i.test(fn) ? 'zene' : 'foto';
       if (!t && url) t = 'link';
       if (t) q.media = { t, url, fid };
+      const mk = g(r, c.mask);
+      if (q.media && fid && /^[hk]:[\d.,;]+$/.test(mk)) q.media.mask = mk;
+      if (g(r, c.no)) q.sid = g(r, c.no);
       out.push(q);
     });
     if (!out.length) throw new Error('Egy kitöltött feladatot sem találtam.');
