@@ -56,7 +56,7 @@
   function setLocs(list) {
     const ok = (list || []).filter((l) => l && l.id && l.name).map((l) => {
       const base = LOC_BASE.find((x) => x.id === l.id), lat = parseFloat(l.lat), lon = parseFloat(l.lon);
-      return { id: String(l.id), name: String(l.name), c: /^\d{3}$/.test(l.c || '') ? l.c : '', lat: isFinite(lat) ? lat : null, lon: isFinite(lon) ? lon : null, alias: base ? base.alias : [] };
+      return { id: String(l.id), name: String(l.name), c: /^\d{3}$/.test(l.c || '') || l.c === 'auto' ? l.c : '', lat: isFinite(lat) ? lat : null, lon: isFinite(lon) ? lon : null, alias: base ? base.alias : [] };
     });
     LOCS.length = 0; (ok.length ? ok : LOC_BASE.map((l) => Object.assign({}, l))).forEach((l) => LOCS.push(l));
   }

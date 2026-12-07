@@ -6,18 +6,18 @@
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:,">
 <title>G40 – tévés képernyő</title>
-<link rel="stylesheet" href="style.css?v=10">
-<link rel="stylesheet" href="mask.css?v=10">
+<link rel="stylesheet" href="style.css?v=11">
+<link rel="stylesheet" href="mask.css?v=11">
 </head>
 <body>
 <div class="top" id="top"></div>
 <main id="app"></main>
-<script src="vendor/peerjs.min.js?v=10"></script>
-<script src="vendor/qrcode.js?v=10"></script>
-<script src="common.js?v=10"></script>
-<script src="game.js?v=10"></script>
-<script src="mask.js?v=10"></script>
-<script src="map-data.js?v=10"></script>
+<script src="vendor/peerjs.min.js?v=11"></script>
+<script src="vendor/qrcode.js?v=11"></script>
+<script src="common.js?v=11"></script>
+<script src="game.js?v=11"></script>
+<script src="mask.js?v=11"></script>
+<script src="map-data.js?v=11"></script>
 <script>
 /* Tévés (házigazda) oldal: ezt nyitjuk meg az iPaden, és tükrözzük a tévére.
    A játékállás az iPad böngészőjében van elmentve, a telefonok csak szavaznak. */
@@ -106,13 +106,15 @@ function lbBlock(n){
 /* ---------- térkép ---------- */
 const MAPD=window.G40MAP||null, MCOL=['#ff2e88','#ffd23f','#2f7bff','#16b17a','#ff6a3a','#b56bff'];
 const locOf=id=>GM.LOCS.find(l=>l.id===id)||{id,name:'(törölt helyszín)',c:'',lat:null,lon:null};
+/* A kérdésgyűjtőből felvett helyszínnél az ország 'auto': ilyenkor a térképről állapítjuk meg. */
+const locC=l=>!l?'':l.c==='auto'?(l._c!=null?l._c:(l._c=countryAt(l.lat,l.lon))):l.c;
 const mapKey=m=>MAPD&&m===MAPD.eu?'eu':'world';
 /* Az új helyszínt Európa térképén mutatjuk, ha ráfér, különben a világtérképen. */
 const newMap=id=>{const eu=!!GM.pin('eu',locOf(id));return mapSvg(eu?MAPD.eu:MAPD.world,visitedNow(),id,eu?7:6);};
 const visitedNow=()=>GM.visited(QS(),S.results);
 const mapTitle=()=>`${visitedNow().length} helyszín a ${new Set(QS().map(q=>q.loc).filter(Boolean)).size}-ból`;
 function mapSvg(m,vis,fresh,r){
-  const cc={};vis.forEach((id,i)=>{const l=locOf(id);if(l&&l.c&&!cc[l.c])cc[l.c]=MCOL[i%MCOL.length];});
+  const cc={};vis.forEach((id,i)=>{const c=locC(locOf(id));if(c&&!cc[c])cc[c]=MCOL[i%MCOL.length];});
   const mk=mapKey(m),pins=GM.LOCS.map(l=>[l,GM.pin(mk,l)]).filter(x=>x[1]).sort((a,b)=>vis.includes(a[0].id)-vis.includes(b[0].id));
   return `<svg viewBox="0 0 ${m.w} ${m.h}" role="img" aria-label="Térkép">${m.paths.map(p=>`<path d="${p[1]}"${cc[p[0]]?` style="fill:${cc[p[0]]}"`:''}/>`).join('')}`+
     pins.map(([l,p])=>{const v=vis.includes(l.id);return `<circle class="pin${v?' v':''}${l.id===fresh?' new':''}" cx="${p[0]}" cy="${p[1]}" r="${v?r*1.5:r}"><title>${esc(l.name)}</title></circle>`;}).join('')+'</svg>';
@@ -417,7 +419,7 @@ function locOpen(id){
     <div class="row" style="margin-top:8px"><label class="muted" for="llat">Szélesség</label><input class="fld lnum" id="llat" inputmode="decimal"><label class="muted" for="llon">Hosszúság</label><input class="fld lnum" id="llon" inputmode="decimal"><span class="muted">A térkép megérintésével is áthelyezheted.</span></div>
     <div class="row" style="margin-top:14px"><button class="btn" id="lsave">Mentés</button><button class="btn soft" id="lcancel">Mégse</button>${l?`<button class="btn line" id="ldel"${used?' disabled':''}>${used?'Nem törölhető: '+used+' kérdés használja':'Törlés'}</button>`:''}<span class="muted" id="lstat"></span></div></div>`;
   document.body.appendChild(ov);
-  LED={ov,id:l?l.id:'',lat:l?l.lat:null,lon:l?l.lon:null,c:l?l.c:''};
+  LED={ov,id:l?l.id:'',lat:l?l.lat:null,lon:l?l.lon:null,c:l?locC(l):''};
   if(l&&l.lat!=null&&!l.c)LED.c=countryAt(l.lat,l.lon);
   locPaint();
   const $=q=>ov.querySelector(q),stat=t=>{$('#lstat').textContent=t;};
