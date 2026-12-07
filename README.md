@@ -11,3 +11,5 @@ A telefonok és a tévés oldal közvetlenül (WebRTC, PeerJS) kapcsolódnak egy
 A kérdésekhez feltöltött fotók, videók és hangok privát Drive-fájlok maradnak: a kérdésgyűjtő webapp a játék tokenjével adja ki őket, a tévés oldal pedig az eszköz saját tárolójába (IndexedDB) menti. A YouTube- és Spotify-linkek beágyazva szólnak; zenekitalálós kérdésnél a cím és a kép a felfedésig rejtve marad.
 
 Takarás: egy fotó kijelölt részei a felfedésig homályosan jelennek meg (`mask.js`, `mask.css`). A kijelölést a feltöltő rajzolja a kérdésgyűjtő felületen, vagy a játékmester a Tartalom fülön; a táblázat Takarás oszlopában tárolódik, az eredeti kép nem változik. A kérdésgyűjtő webapp ezt a két fájlt innen tölti be.
+
+Helyszínek: a lista a táblázat Helyszínek lapján él (név, szélesség, hosszúság, ország), a `game.js`-ben csak az alaplista van. A Tartalom fülön lehet újat felvenni, átnevezni és a térképen áthelyezni; a névkereső az OpenStreetMap Nominatim szolgáltatását használja. A pöttyök helyét a játék a koordinátákból számolja.

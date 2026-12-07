@@ -6,18 +6,18 @@
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:,">
 <title>G40 – tévés képernyő</title>
-<link rel="stylesheet" href="style.css?v=9">
-<link rel="stylesheet" href="mask.css?v=9">
+<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="mask.css?v=10">
 </head>
 <body>
 <div class="top" id="top"></div>
 <main id="app"></main>
-<script src="vendor/peerjs.min.js?v=9"></script>
-<script src="vendor/qrcode.js?v=9"></script>
-<script src="common.js?v=9"></script>
-<script src="game.js?v=9"></script>
-<script src="mask.js?v=9"></script>
-<script src="map-data.js?v=9"></script>
+<script src="vendor/peerjs.min.js?v=10"></script>
+<script src="vendor/qrcode.js?v=10"></script>
+<script src="common.js?v=10"></script>
+<script src="game.js?v=10"></script>
+<script src="mask.js?v=10"></script>
+<script src="map-data.js?v=10"></script>
 <script>
 /* Tévés (házigazda) oldal: ezt nyitjuk meg az iPaden, és tükrözzük a tévére.
    A játékállás az iPad böngészőjében van elmentve, a telefonok csak szavaznak. */
@@ -27,6 +27,7 @@ const rand=()=>{const a='abcdefghjkmnpqrstuvwxyz23456789';let s='';for(let i=0;i
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY)||'null');}catch(e){S=null;}
 S=Object.assign({screen:'home',idx:0,phase:'chapter',votes:{},results:{},off:{},custom:null,room:rand()},S||{});
+if(S.locs)GM.setLocs(S.locs);
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
 save();
 
@@ -104,14 +105,17 @@ function lbBlock(n){
 }
 /* ---------- térkép ---------- */
 const MAPD=window.G40MAP||null, MCOL=['#ff2e88','#ffd23f','#2f7bff','#16b17a','#ff6a3a','#b56bff'];
-const locOf=id=>GM.LOCS.find(l=>l.id===id);
+const locOf=id=>GM.LOCS.find(l=>l.id===id)||{id,name:'(törölt helyszín)',c:'',lat:null,lon:null};
+const mapKey=m=>MAPD&&m===MAPD.eu?'eu':'world';
+/* Az új helyszínt Európa térképén mutatjuk, ha ráfér, különben a világtérképen. */
+const newMap=id=>{const eu=!!GM.pin('eu',locOf(id));return mapSvg(eu?MAPD.eu:MAPD.world,visitedNow(),id,eu?7:6);};
 const visitedNow=()=>GM.visited(QS(),S.results);
 const mapTitle=()=>`${visitedNow().length} helyszín a ${new Set(QS().map(q=>q.loc).filter(Boolean)).size}-ból`;
 function mapSvg(m,vis,fresh,r){
   const cc={};vis.forEach((id,i)=>{const l=locOf(id);if(l&&l.c&&!cc[l.c])cc[l.c]=MCOL[i%MCOL.length];});
-  const pins=GM.LOCS.filter(l=>m.pins[l.id]).sort((a,b)=>vis.includes(a.id)-vis.includes(b.id));
+  const mk=mapKey(m),pins=GM.LOCS.map(l=>[l,GM.pin(mk,l)]).filter(x=>x[1]).sort((a,b)=>vis.includes(a[0].id)-vis.includes(b[0].id));
   return `<svg viewBox="0 0 ${m.w} ${m.h}" role="img" aria-label="Térkép">${m.paths.map(p=>`<path d="${p[1]}"${cc[p[0]]?` style="fill:${cc[p[0]]}"`:''}/>`).join('')}`+
-    pins.map(l=>{const p=m.pins[l.id],v=vis.includes(l.id);return `<circle class="pin${v?' v':''}${l.id===fresh?' new':''}" cx="${p[0]}" cy="${p[1]}" r="${v?r*1.5:r}"><title>${esc(l.name)}</title></circle>`;}).join('')+'</svg>';
+    pins.map(([l,p])=>{const v=vis.includes(l.id);return `<circle class="pin${v?' v':''}${l.id===fresh?' new':''}" cx="${p[0]}" cy="${p[1]}" r="${v?r*1.5:r}"><title>${esc(l.name)}</title></circle>`;}).join('')+'</svg>';
 }
 function mapBlock(fresh){
   if(!MAPD)return '<p class="muted">A térkép nem töltődött be.</p>';
@@ -301,7 +305,7 @@ function play(qs){
     h+=`<p class="muted" style="margin:14px 0 0">Képes kérdés · <b>${tn}</b> kérdez a képről, és ő dönti el, ki kap pontot.</p>
       <h1 class="qtext">${esc(q.text)}</h1>${mediaBox(q,!!res)}
       ${res&&q.story?`<div class="story"><b>A sztori:</b> ${esc(q.story)}</div>`:''}
-      ${res&&q.loc?`<div class="newplace"><div><p class="eyebrow">Új szín a térképen</p><h2>${esc(locOf(q.loc).name)}</h2></div>${MAPD?mapSvg(MAPD.eu.pins[q.loc]?MAPD.eu:MAPD.world,visitedNow(),q.loc,MAPD.eu.pins[q.loc]?7:6):''}</div>`:''}</div>`;
+      ${res&&q.loc?`<div class="newplace"><div><p class="eyebrow">Új szín a térképen</p><h2>${esc(locOf(q.loc).name)}</h2></div>${MAPD?newMap(q.loc):''}</div>`:''}</div>`;
     if(!res)h+=`<div class="scorebar"><div class="row" style="justify-content:space-between"><div><b>${tn} felteszi a kérdését.</b> <span class="muted">Válaszoljatok hangosan. Ha megvan a válasz, jöhet a pontozás.</span></div>
       <div class="row"><button class="btn big" data-act="reveal">${masked?'Felfedés és pontozás':'Pontozás'}</button></div></div>
       <div class="row" style="margin-top:12px"><button class="btn soft" data-act="prev">Vissza</button></div></div>`;
@@ -318,7 +322,7 @@ function play(qs){
     <div class="opts">${q.opts.map((o,i)=>`<${needPick?'button data-act="correct" data-v="'+i+'"':'div'} class="opt ${res&&corr!=null?(corr===i?'win':'dim'):''} ${needPick?'pick':''}"><span class="l o${i}">${L[i]}</span><span>${esc(o)}</span></${needPick?'button':'div'}>`).join('')}</div>
     ${res&&corr!=null&&q.story?`<div class="story"><b>A sztori:</b> ${esc(q.story)}</div>`:''}
     ${res&&corr!=null&&!q.story&&a?`<div class="story"><b>${esc(a.name)} elmeséli</b> egy percben, mi történt.</div>`:''}
-    ${res&&corr!=null&&q.loc?`<div class="newplace"><div><p class="eyebrow">Új szín a térképen</p><h2>${esc(locOf(q.loc).name)}</h2></div>${MAPD?mapSvg(MAPD.eu.pins[q.loc]?MAPD.eu:MAPD.world,visitedNow(),q.loc,MAPD.eu.pins[q.loc]?7:6):''}</div>`:''}</div>`;
+    ${res&&corr!=null&&q.loc?`<div class="newplace"><div><p class="eyebrow">Új szín a térképen</p><h2>${esc(locOf(q.loc).name)}</h2></div>${MAPD?newMap(q.loc):''}</div>`:''}</div>`;
   if(!res){
     const voters=r.tippers.concat(r.secret?[PLAYERS.find(p=>p.id===r.secret)]:[]),done=voters.filter(p=>votes[p.id]!=null).length;
     h+=`<div class="scorebar"><div class="row" style="justify-content:space-between"><div><b>${done} / ${voters.length} szavazott.</b> <span class="muted">${r.secret?esc(PLAYERS.find(p=>p.id===r.secret).name)+' '+(isG?'választ':'jelöli a helyes választ')+' titokban.':'Felfedésig át lehet gondolni.'}</span></div>
@@ -351,6 +355,9 @@ function content(qs){
     <div class="scroll"><table><thead><tr><th>#</th><th>Feladat</th><th>Típus</th><th>Mesélő</th><th>Korszak</th><th>Helyszín</th><th>Média</th><th>Állapot</th></tr></thead><tbody>
     ${all.map((q,i)=>`<tr><td>${i+1}</td><td>${esc(q.text)}</td><td>${esc(q.cat||'')}</td><td>${esc(q.author||'')}</td><td>${esc(q.kor||'')}</td><td>${q.loc?esc(locOf(q.loc).name):q.locUnknown?'<span class="badge warn">nem ismerem: '+esc(q.locUnknown)+'</span>':''}</td><td>${mediaCell(q)}</td><td>${GM.ready(q)?'<span class="badge" style="background:#cdeedd">játszható</span>':'<span class="badge warn">'+(q.kind==='kepes'?'hiányzik a kép':'hiányzik a négy válasz')+'</span>'}</td></tr>`).join('')}
     </tbody></table></div></div>
+    <div class="panel" style="margin-top:20px"><div class="row" style="justify-content:space-between"><h3 style="font-size:30px;margin:0">${GM.LOCS.length} helyszín</h3><button class="btn" data-act="ledit" data-v="">Új helyszín</button></div>
+    <p class="muted" style="margin:6px 0 12px">Érints meg egy helyszínt az átnevezéshez vagy a térképen való áthelyezéshez. A lista a táblázat Helyszínek lapján él, a kérdésgyűjtő is ebből kínálja a helyszíneket. Átnevezéskor a kérdések is átíródnak.</p>
+    <div class="lgrid">${GM.LOCS.slice().sort((a,b)=>a.name.localeCompare(b.name,'hu')).map(l=>{const n=all.filter(q=>q.loc===l.id).length;return `<button class="lchip${n?' used':''}" data-act="ledit" data-v="${esc(l.id)}">${esc(l.name)}<small>${n?n+' kérdés':'nincs kérdés'}${l.lat==null?' · nincs a térképen':''}</small></button>`;}).join('')}</div></div>
     <div class="panel" style="margin-top:20px"><h3 style="font-size:30px">Élő kapcsolat a kérdésgyűjtő táblázattal</h3>
     <p class="muted">A kérdésgyűjtő webapp címe (a Linkek lap B1 cellája) és a játék tokenje (Linkek lap F1). Csak ezen az iPaden tárolódnak. A frissítés a táblázat aktuális állapotát tölti be, és a játékot az elejére állítja.</p>
     <label class="muted" for="srcurl">Webapp címe</label><input class="fld" id="srcurl" type="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec" value="${esc((S.src&&S.src.url)||'')}">
@@ -363,6 +370,100 @@ function content(qs){
     <textarea id="paste" placeholder="Ide illeszd be a táblázat sorait"></textarea>
     <div class="row" style="margin-top:10px"><button class="btn" data-act="import">Beolvasás</button>${S.custom?'<button class="btn line" data-act="sample">Vissza a mintához</button>':''}</div></div>`;
 }
+/* ---------- helyszínek szerkesztése ----------
+   A helyszínek a táblázat Helyszínek lapján élnek. Egy helyszín: név, szélesség, hosszúság és az ország, amely színt kap. */
+let LED=null,P2D=null;
+/* Melyik ország területére esik a pont? A térkép körvonalaiból olvassuk ki, part menti városnál a közelben is keresünk. */
+function countryAt(lat,lon){
+  if(!MAPD||lat==null||lon==null)return '';
+  if(!P2D){P2D={};['eu','world'].forEach(k=>{P2D[k]=MAPD[k].paths.map(p=>[p[0],new Path2D(p[1])]);});}
+  const ctx=document.createElement('canvas').getContext('2d');
+  for(const k of ['eu','world']){
+    const xy=GM.pin(k,{lat,lon});if(!xy)continue;
+    for(let r=0;r<=6;r+=1.5)for(let a=0;a<(r?8:1);a++){
+      const x=xy[0]+r*Math.cos(a*Math.PI/4),y=xy[1]+r*Math.sin(a*Math.PI/4);
+      const hit=P2D[k].find(p=>ctx.isPointInPath(p[1],x,y));if(hit)return hit[0];
+    }
+  }
+  return '';
+}
+function locMaps(){
+  const L=LED,c=L.c,one=k=>{const m=MAPD[k],p=GM.pin(k,L);
+    return `<svg data-map="${k}" viewBox="0 0 ${m.w} ${m.h}" role="img" aria-label="${k==='eu'?'Európa térképe':'Világtérkép'}">${m.paths.map(q=>`<path d="${q[1]}"${c&&q[0]===c?' class="hit"':''}/>`).join('')}${p?`<circle class="lpin" cx="${p[0]}" cy="${p[1]}" r="${k==='eu'?7:6}"/>`:''}</svg>`;};
+  return MAPD?one('world')+one('eu'):'<p class="muted">A térkép nem töltődött be.</p>';
+}
+function locPaint(){
+  const L=LED,ov=L.ov;
+  ov.querySelector('.lmaps').innerHTML=locMaps();
+  ov.querySelector('#llat').value=L.lat==null?'':L.lat;ov.querySelector('#llon').value=L.lon==null?'':L.lon;
+  ov.querySelector('#lwhere').textContent=L.lat==null?'Még nincs helye a térképen. Keress rá a névre, vagy érintsd meg a térképet.':L.c?'A kiemelt ország kap színt, amikor a helyszín sorra kerül.':'Ez a pont nem esik egyik országra sem, ezért csak a pötty jelenik meg.';
+}
+function locSet(lat,lon){
+  if(!(lat>=-90&&lat<=90&&lon>=-180&&lon<=180))return;
+  LED.lat=Math.round(lat*1000)/1000;LED.lon=Math.round(lon*1000)/1000;LED.c=countryAt(LED.lat,LED.lon);locPaint();
+}
+function locOpen(id){
+  if(LED)return;
+  const src=S.src||{};if(!src.url||!src.token){toast('Előbb állítsd be lejjebb az élő kapcsolatot a táblázattal.');return;}
+  const l=id?GM.LOCS.find(x=>x.id===id):null;if(id&&!l)return;
+  const used=l?(S.custom||[]).filter(q=>q.loc===l.id).length:0;
+  const ov=document.createElement('div');ov.className='modal';
+  ov.innerHTML=`<div class="panel mk-panel"><h3 style="font-size:30px;margin:0 0 10px">${l?'Helyszín szerkesztése':'Új helyszín'}</h3>
+    <label class="muted" for="lname">Név, ahogy a játékban megjelenik (például: Parga, Görögország)</label>
+    <div class="row"><input class="fld" id="lname" type="text" maxlength="60" autocomplete="off" style="flex:1 1 260px" value="${esc(l?l.name:'')}"><button class="btn soft" id="lfind">Keresés a térképen</button></div>
+    <div id="lres" class="lres"></div>
+    <div class="lmaps"></div>
+    <p class="muted" id="lwhere" style="margin:8px 0 0"></p>
+    <div class="row" style="margin-top:8px"><label class="muted" for="llat">Szélesség</label><input class="fld lnum" id="llat" inputmode="decimal"><label class="muted" for="llon">Hosszúság</label><input class="fld lnum" id="llon" inputmode="decimal"><span class="muted">A térkép megérintésével is áthelyezheted.</span></div>
+    <div class="row" style="margin-top:14px"><button class="btn" id="lsave">Mentés</button><button class="btn soft" id="lcancel">Mégse</button>${l?`<button class="btn line" id="ldel"${used?' disabled':''}>${used?'Nem törölhető: '+used+' kérdés használja':'Törlés'}</button>`:''}<span class="muted" id="lstat"></span></div></div>`;
+  document.body.appendChild(ov);
+  LED={ov,id:l?l.id:'',lat:l?l.lat:null,lon:l?l.lon:null,c:l?l.c:''};
+  if(l&&l.lat!=null&&!l.c)LED.c=countryAt(l.lat,l.lon);
+  locPaint();
+  const $=q=>ov.querySelector(q),stat=t=>{$('#lstat').textContent=t;};
+  ov.querySelector('.lmaps').addEventListener('click',e=>{
+    const svg=e.target.closest('svg');if(!svg)return;
+    const b=svg.getBoundingClientRect(),P=GM.PROJ[svg.dataset.map];
+    const ll=P.from((e.clientX-b.left)/b.width*P.w,(e.clientY-b.top)/b.height*P.h);locSet(ll[0],ll[1]);
+  });
+  const num=v=>parseFloat(String(v).replace(',','.'));
+  ['#llat','#llon'].forEach(q=>$(q).addEventListener('change',()=>{const a=num($('#llat').value),o=num($('#llon').value);if(isFinite(a)&&isFinite(o))locSet(a,o);}));
+  $('#lcancel').onclick=locClose;
+  $('#lfind').onclick=async()=>{
+    const name=$('#lname').value.trim(),box=$('#lres');if(!name){box.textContent='Előbb írd be a nevet.';return;}
+    box.textContent='Keresés…';
+    try{
+      const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&accept-language=hu&q='+encodeURIComponent(name));
+      const list=await r.json();
+      if(!Array.isArray(list)||!list.length){box.textContent='Nincs találat erre a névre. Próbáld rövidebben, vagy érintsd meg a helyét a térképen.';return;}
+      box.innerHTML=list.map((x,i)=>`<button class="lhit" data-i="${i}">${esc(x.display_name)}</button>`).join('')+'<small class="muted">Keresés: © OpenStreetMap közreműködők</small>';
+      box.querySelectorAll('.lhit').forEach(b=>{b.onclick=()=>{const x=list[+b.dataset.i];locSet(parseFloat(x.lat),parseFloat(x.lon));box.querySelectorAll('.lhit').forEach(y=>y.classList.toggle('on',y===b));};});
+      if(list.length===1)box.querySelector('.lhit').click();
+    }catch(e){box.textContent='A kereső most nem érhető el. Érintsd meg a helyét a térképen.';}
+  };
+  $('#lname').addEventListener('keydown',e=>{if(e.key==='Enter')$('#lfind').click();});
+  const post=async body=>{
+    const res=await fetch(src.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token:src.token,loc:body}),redirect:'follow',cache:'no-store'});
+    const d=await res.json();
+    if(!d||!d.ok)throw new Error((d&&d.error)||'A táblázat elutasította.');
+    if(!Array.isArray(d.locs))throw new Error('A webapp régi verziója fut, helyszínt még nem tud menteni.');
+    S.locs=d.locs;GM.setLocs(d.locs);save();
+  };
+  const run=async(btn,body,done)=>{
+    btn.disabled=true;stat('Mentés…');
+    try{await post(body);locClose();render();push();toast(done);}
+    catch(e){btn.disabled=false;stat(e.message==='Failed to fetch'?'Nem érem el a táblázatot. Van internet?':e.message||'Nem sikerült.');}
+  };
+  $('#lsave').onclick=()=>{
+    const name=$('#lname').value.trim();
+    if(!name){stat('Írd be a helyszín nevét.');return;}
+    if(LED.lat==null){stat('Jelöld meg a helyét: keress rá, vagy érintsd meg a térképet.');return;}
+    if(GM.LOCS.some(x=>x.id!==LED.id&&GM.norm(x.name)===GM.norm(name))){stat('Ilyen nevű helyszín már van.');return;}
+    run($('#lsave'),{op:'save',id:LED.id,name,lat:LED.lat,lon:LED.lon,c:LED.c},l?'Helyszín módosítva':'Új helyszín felvéve');
+  };
+  if($('#ldel'))$('#ldel').onclick=()=>{const b=$('#ldel');if(!b.dataset.sure){b.dataset.sure='1';b.textContent='Biztos? Érintsd meg újra';return;}run(b,{op:'delete',id:LED.id},'Helyszín törölve');};
+}
+function locClose(){if(LED){LED.ov.remove();LED=null;}}
 function mediaCell(q){
   const m=q.media;if(!m)return '';
   const names={foto:'fotó',video:'videó',zene:'zene',link:'link'},out=[];
@@ -435,6 +536,7 @@ async function sync(b){
     if(!res.ok)throw new Error('A táblázat nem válaszolt ('+res.status+').');
     let d;try{d=await res.json();}catch(e){throw new Error('Váratlan válasz jött. Jó a webapp címe?');}
     if(!d||!d.ok)throw new Error((d&&d.error)||'A táblázat elutasította a kérést.');
+    if(Array.isArray(d.locs)){S.locs=d.locs;GM.setLocs(d.locs);}
     const out=GM.importTable(d.rows);
     S.custom=out;S.idx=0;S.phase='chapter';S.results={};S.votes={};
     const n=new Date();S.syncAt=n.toLocaleDateString('hu-HU')+' '+n.toLocaleTimeString('hu-HU',{hour:'2-digit',minute:'2-digit'});
@@ -458,6 +560,7 @@ document.addEventListener('click',e=>{
   if(act==='mretry'){const box=b.closest('.mfile');box.innerHTML='<span class="mload">Betöltés…</span>';const mq=QS()[S.idx];fillFile(box,v,mq&&mq.media&&mq.media.fid===v?mq.media.mask:'');return;}
   if(act==='mfetch'){fetchMedia(false);return;}
   if(act==='medit'){maskOpen(v);return;}
+  if(act==='ledit'){locOpen(v);return;}
   if(act==='mcancel'){maskClose();return;}
   if(act==='msave'){maskSave(b);return;}
   if(act==='sync'){sync(b);return;}

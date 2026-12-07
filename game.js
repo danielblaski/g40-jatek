@@ -10,22 +10,73 @@
   ];
   const playerByName = (n) => { const k = norm(n); return k ? PLAYERS.find((p) => norm(p.name) === k || (p.alias && norm(p.alias) === k)) : undefined; };
 
-  /* Gábor 40 évének helyszínei. c: az ország ISO-száma, amelyik színt kap a térképen. */
-  const LOCS = [
-    ['jakarta','Jakarta, Indonézia','360'],['budapest','Budapest','348'],['nagykovacsi','Nagykovácsi','348'],['alsoors','Alsóörs','348'],
-    ['gorog','Görögország','300'],['horvat','Horvátország','191'],['francia','Franciaország','250'],['seoul','Seoul, Korea','410',['szoul']],
-    ['tokyo','Tokyo, Japán','392',['tokio']],['bangkok','Bangkok, Thaiföld','764'],['angkor','Angkor Wat, Kambodzsa','116',['angkor']],
-    ['bali','Bali, Indonézia','360'],['belitung','Belitung, Indonézia','360'],['kohlipe','Koh Lipe, Thaiföld','764'],
-    ['thessaloniki','Thessaloniki, Görögország','300',['szaloniki']],['firenze','Firenze, Olaszország','380'],
-    ['cortina',"Cortina d'Ampezzo",'380',["cortine d'ampezzo",'cortina']],['vietnam','Vietnám','704'],['bc','BC, Kanada','124',['kanada','vancouver']],
-    ['york','York, Pennsylvania','840'],['newyork','New York','840'],['miami','Miami','840',['miaimi']],['puertorico','Puerto Rico','630'],
-    ['usvi','US Virgin Islands','',['virgin-szigetek']],['belgium','Belgium','056'],['madrid','Madrid, Spanyolország','724'],
-    ['mallorca','Mallorca, Spanyolország','724'],['koppenhaga','Koppenhága, Dánia','208'],['stockholm','Stockholm, Svédország','752'],
-    ['london','London','826'],['skocia','Skócia','826'],['szlovenia','Szlovénia','705'],['ausztria','Ausztria','040'],
-    ['praga','Prága, Csehország','203'],['varso','Varsó, Lengyelország','616'],['nemet','Németország','276'],['loire','Loire régió, Franciaország','250',['loire']],
-  ].map(([id, name, c, alias]) => ({ id, name, c, alias: alias || [] }));
+  /* Gábor 40 évének helyszínei: azonosító, név, az ország ISO-száma (ez kap színt a térképen), szélesség, hosszúság, más írásmódok.
+     Ez az alaplista; ha a táblázatban van Helyszínek lap, a frissítéskor az lép a helyébe (setLocs). */
+  const LOC_BASE = [
+    ['jakarta','Jakarta, Indonézia','360',-6.21,106.85],
+    ['budapest','Budapest','348',47.5,19.04],
+    ['nagykovacsi','Nagykovácsi','348',47.58,18.88],
+    ['alsoors','Alsóörs','348',46.99,17.98],
+    ['gorog','Görögország','300',39.38,22.88],
+    ['horvat','Horvátország','191',43.51,16.43],
+    ['francia','Franciaország','250',48.86,2.31],
+    ['seoul','Seoul, Korea','410',37.57,126.98,['szoul']],
+    ['tokyo','Tokyo, Japán','392',35.68,139.65,['tokio']],
+    ['bangkok','Bangkok, Thaiföld','764',13.76,100.5],
+    ['angkor','Angkor Wat, Kambodzsa','116',13.41,103.87,['angkor']],
+    ['bali','Bali, Indonézia','360',-8.41,115.19],
+    ['belitung','Belitung, Indonézia','360',-2.87,107.95],
+    ['kohlipe','Koh Lipe, Thaiföld','764',6.49,99.3],
+    ['thessaloniki','Thessaloniki, Görögország','300',40.64,22.94,['szaloniki']],
+    ['firenze','Firenze, Olaszország','380',43.77,11.26],
+    ['cortina',"Cortina d'Ampezzo",'380',46.54,12.14,["cortine d'ampezzo",'cortina']],
+    ['vietnam','Vietnám','704',21.06,105.84],
+    ['bc','BC, Kanada','124',49.14,-123.12,['kanada','vancouver']],
+    ['york','York, Pennsylvania','840',39.96,-76.73],
+    ['newyork','New York','840',40.71,-74.01],
+    ['miami','Miami','840',25.76,-80.19,['miaimi']],
+    ['puertorico','Puerto Rico','630',18.22,-66.59],
+    ['usvi','US Virgin Islands','',18.34,-64.9,['virgin-szigetek']],
+    ['belgium','Belgium','056',50.85,4.32],
+    ['madrid','Madrid, Spanyolország','724',40.42,-3.7],
+    ['mallorca','Mallorca, Spanyolország','724',39.7,3.02],
+    ['koppenhaga','Koppenhága, Dánia','208',55.68,12.57],
+    ['stockholm','Stockholm, Svédország','752',59.33,18.07],
+    ['london','London','826',51.51,-0.13],
+    ['skocia','Skócia','826',55.92,-3.21],
+    ['szlovenia','Szlovénia','705',46.05,14.5],
+    ['ausztria','Ausztria','040',47.48,14.28],
+    ['praga','Prága, Csehország','203',50.08,14.44],
+    ['varso','Varsó, Lengyelország','616',52.23,21.01],
+    ['nemet','Németország','276',51.21,10.48],
+    ['loire','Loire régió, Franciaország','250',47.38,0.67,['loire']],
+  ].map(([id, name, c, lat, lon, alias]) => ({ id, name, c, lat, lon, alias: alias || [] }));
+  const LOCS = LOC_BASE.map((l) => Object.assign({}, l));
+  /* A táblázatból jövő helyszínlista átvétele. A korábbi írásmód-változatok azonosító szerint megmaradnak. */
+  function setLocs(list) {
+    const ok = (list || []).filter((l) => l && l.id && l.name).map((l) => {
+      const base = LOC_BASE.find((x) => x.id === l.id), lat = parseFloat(l.lat), lon = parseFloat(l.lon);
+      return { id: String(l.id), name: String(l.name), c: /^\d{3}$/.test(l.c || '') ? l.c : '', lat: isFinite(lat) ? lat : null, lon: isFinite(lon) ? lon : null, alias: base ? base.alias : [] };
+    });
+    LOCS.length = 0; (ok.length ? ok : LOC_BASE.map((l) => Object.assign({}, l))).forEach((l) => LOCS.push(l));
+  }
+  /* A két térkép vetülete: világ (hengervetület, 1000×361) és Európa (Mercator, 600×582). to: fok -> képpont, from: képpont -> fok. */
+  const RAD = Math.PI / 180;
+  const PROJ = {
+    world: { w: 1000, h: 361, to: (lat, lon) => [lon * 2.7778 + 500, 205.49 - lat * 2.7778], from: (x, y) => [(205.49 - y) / 2.7778, (x - 500) / 2.7778] },
+    eu: { w: 600, h: 582, to: (lat, lon) => [lon * 13.953 + 167.72, 1096.19 - 800.1 * Math.log(Math.tan(Math.PI / 4 + lat * RAD / 2))],
+      from: (x, y) => [(2 * Math.atan(Math.exp((1096.19 - y) / 800.1)) - Math.PI / 2) / RAD, (x - 167.72) / 13.953] },
+  };
+  /* Egy helyszín helye a térképen, vagy null, ha nincs koordinátája vagy kilóg a térképről. */
+  function pin(map, l) {
+    const p = PROJ[map];
+    if (!l || l.lat == null || l.lon == null || !p) return null;
+    const xy = p.to(l.lat, l.lon);
+    return xy[0] >= 4 && xy[0] <= p.w - 4 && xy[1] >= 4 && xy[1] <= p.h - 4 ? [Math.round(xy[0] * 10) / 10, Math.round(xy[1] * 10) / 10] : null;
+  }
   const head1 = (s) => norm(s).split(/[,(]/)[0].trim();
-  const locByName = (n) => { const k = head1(n); return k ? LOCS.find((l) => head1(l.name) === k || l.alias.includes(k)) : undefined; };
+  /* Előbb a teljes név egyezését keressük, csak utána a vessző előtti részt és a más írásmódokat. */
+  const locByName = (n) => { const f = norm(n), k = head1(n); return k ? (LOCS.find((l) => norm(l.name) === f) || LOCS.find((l) => head1(l.name) === k || l.alias.includes(k))) : undefined; };
   /* Azok a helyszínek, amelyekhez már megválaszolt kérdés tartozik, a megválaszolás sorrendjében. */
   const visited = (qs, results) => { const out = []; qs.forEach((q) => { if (q.loc && results[q.id] && !out.includes(q.loc)) out.push(q.loc); }); return out; };
 
@@ -183,6 +234,6 @@
     { id: 's5', author: 'Ági', kind: 'kihivas', cat: 'találós', kor: 'apuka', text: 'Mutasd be 30 másodpercben a kedvenc filmkarakteredet!', to: 'Dani', sample: true },
   ];
 
-  const api = { driveId, ytInfo, spInfo, LOCS, locByName, visited, CHAPTERS, PLAYERS, norm, playerByName, ready, roles, correctOf, autoRight, pointsFor, scoreboard, importRows, importTable, parseTSV, playable, SAMPLE };
+  const api = { setLocs, PROJ, pin, LOC_BASE, driveId, ytInfo, spInfo, LOCS, locByName, visited, CHAPTERS, PLAYERS, norm, playerByName, ready, roles, correctOf, autoRight, pointsFor, scoreboard, importRows, importTable, parseTSV, playable, SAMPLE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.GAME = api;
 })(typeof window !== 'undefined' ? window : globalThis);
