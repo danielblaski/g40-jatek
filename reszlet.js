@@ -25,7 +25,7 @@
   css.textContent = `.clipbox{margin:8px 0 14px;padding:12px;border:2px dashed #c9bfa6;border-radius:12px}
 .clipbox[hidden]{display:none}
 .clipbox .crow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
-.clipbox input.cnum{width:90px;margin:0}
+.clipbox input.cnum{width:96px;margin:0 0 0 4px;padding:8px 10px;display:inline-block}
 .clipbox button{font:inherit;font-weight:700;padding:6px 12px;border-radius:10px;border:2px solid #1a1440;background:#eadfc6;color:#1a1440;cursor:pointer}
 .clipbox .cpos{font-weight:800;font-variant-numeric:tabular-nums}
 .clipbox .cmsg{font-size:14px;color:#6b6480}
@@ -40,8 +40,8 @@
   box.innerHTML = `<b>Csak egy részlet szóljon?</b> <span class="cmsg">Nem kötelező. Ha üresen hagyod, az egész szám szól.</span>
     <div class="cplayer" hidden></div>
     <div class="crow cnowrow" hidden><span>Lejátszás: <span class="cpos">0:00</span></span><span class="cwarn" hidden>Bejelentkezés nélkül a Spotify csak 30 mp-es előnézetet ad. Jelentkezz be a lejátszóban, vagy írd be kézzel az időket.</span></div>
-    <div class="crow"><label>Kezdet <input class="cnum" id="clip-s" placeholder="1:05" inputmode="numeric"></label><button type="button" data-now="s" hidden>Most</button>
-    <label>Vége <input class="cnum" id="clip-e" placeholder="1:35" inputmode="numeric"></label><button type="button" data-now="e" hidden>Most</button>
+    <div class="crow"><label>Kezdet <input type="text" class="cnum" id="clip-s" placeholder="1:05" inputmode="numeric"></label><button type="button" data-now="s" hidden>Most</button>
+    <label>Vége <input type="text" class="cnum" id="clip-e" placeholder="1:35" inputmode="numeric"></label><button type="button" data-now="e" hidden>Most</button>
     <button type="button" class="ctry" hidden>Meghallgatom</button></div>
     <div class="cmsg cerr"></div>`;
   inp.insertAdjacentElement('afterend', box);
