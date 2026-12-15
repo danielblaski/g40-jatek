@@ -6,18 +6,18 @@
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:,">
 <title>G40 – tévés képernyő</title>
-<link rel="stylesheet" href="style.css?v=11">
-<link rel="stylesheet" href="mask.css?v=11">
+<link rel="stylesheet" href="style.css?v=12">
+<link rel="stylesheet" href="mask.css?v=12">
 </head>
 <body>
 <div class="top" id="top"></div>
 <main id="app"></main>
-<script src="vendor/peerjs.min.js?v=11"></script>
-<script src="vendor/qrcode.js?v=11"></script>
-<script src="common.js?v=11"></script>
-<script src="game.js?v=11"></script>
-<script src="mask.js?v=11"></script>
-<script src="map-data.js?v=11"></script>
+<script src="vendor/peerjs.min.js?v=12"></script>
+<script src="vendor/qrcode.js?v=12"></script>
+<script src="common.js?v=12"></script>
+<script src="game.js?v=12"></script>
+<script src="mask.js?v=12"></script>
+<script src="map-data.js?v=12"></script>
 <script>
 /* Tévés (házigazda) oldal: ezt nyitjuk meg az iPaden, és tükrözzük a tévére.
    A játékállás az iPad böngészőjében van elmentve, a telefonok csak szavaznak. */
@@ -207,10 +207,21 @@ const MEDIA=(()=>{
   async function status(){const want=fids(),have=await keys();return {total:want.length,have:want.filter(k=>have.includes(k)).length};}
   return {url,prefetch,status,fids};
 })();
-function linkEmbed(m){
+/* A kérdés zenerészlete: a Tartalom fülön beállított (csak ezen az iPaden), különben a táblázatból jövő. */
+const clipKey=q=>q.sid||q.id;
+function clipOf(q){
+  const m=q&&q.media;if(!m||!m.url)return null;
+  const o=S.clips&&S.clips[clipKey(q)];
+  if(o!==undefined)return o?GM.parseClip(o):null;
+  return m.clip||null;
+}
+function linkEmbed(m,clip){
   const yt=GM.ytInfo(m.url),sp=GM.spInfo(m.url);
-  if(yt)return `<div class="yt"><div class="ytwin"><iframe src="https://www.youtube-nocookie.com/embed/${yt.id}?playsinline=1&rel=0&enablejsapi=1${yt.t?'&start='+yt.t:''}" title="Lejátszó" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe><div class="ytcover">♪</div></div>
+  const ys=clip?Math.floor(clip.s||0):yt&&yt.t,ye=clip&&clip.e!=null?Math.ceil(clip.e):0;
+  if(yt)return `<div class="yt"><div class="ytwin"><iframe src="https://www.youtube-nocookie.com/embed/${yt.id}?playsinline=1&rel=0&enablejsapi=1${ys?'&start='+ys:''}${ye?'&end='+ye:''}" title="Lejátszó" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe><div class="ytcover">♪</div></div>
     <div class="mctl"><b class="mlabel">Zene</b><span class="mhint">Érintsd meg a lejátszás gombot. A videó a felfedésig rejtve marad.</span><button class="btn soft mtoggle" data-act="mtoggle">Megállítás</button></div></div>`;
+  if(sp&&clip)return `<div class="sp clip"><div class="spwin"><div class="sph"></div></div>
+    <div class="mctl"><b class="mlabel">Zene</b><span class="mclip">Részlet: ${esc(GM.clipText(clip))}</span><button class="btn soft" data-act="spplay">Részlet lejátszása</button><button class="btn soft" data-act="spstop">Megállítás</button><span class="mhint">A cím a felfedésig rejtve marad.</span><span class="spwarn" hidden>Csak a 30 mp-es előnézet szól, így a részlet nem állítható be. Jelentkezz be a lejátszóban a Spotify-fiókodba.</span></div></div>`;
   if(sp)return `<div class="sp"><div class="spwin"><iframe src="https://open.spotify.com/embed/${sp.kind}/${sp.id}" title="Lejátszó" allow="autoplay; encrypted-media; clipboard-write" loading="eager"></iframe></div>
     <div class="mctl"><b class="mlabel">Zene</b><span class="mhint">Érintsd meg a lejátszás gombot. A cím a felfedésig rejtve marad.</span></div></div>`;
   return `<div class="mctl"><b class="mlabel">${m.t==='zene'?'Zene':'Link'}</b><a class="btn soft" href="${esc(m.url)}" target="_blank" rel="noopener">Megnyitás új lapon</a></div>`;
@@ -226,8 +237,10 @@ async function mountMedia(){
   const q=QS()[S.idx];if(!q||!q.media||slot.dataset.mkey!==q.id)return;
   slot.dataset.filled='1';
   const m=q.media;
-  slot.innerHTML=(m.fid?'<div class="mfile"><span class="mload">Betöltés…</span></div>':'')+(m.url?linkEmbed(m):'');
+  const clip=clipOf(q);
+  slot.innerHTML=(m.fid?'<div class="mfile"><span class="mload">Betöltés…</span></div>':'')+(m.url?linkEmbed(m,clip):'');
   const f=slot.querySelector('.yt iframe');if(f)f.addEventListener('load',()=>ytListen(f));
+  const sp=slot.querySelector('.sp.clip');if(sp)SPOT.mount(sp,m.url,clip).catch(()=>spFallback(sp,m.url));
   if(m.fid)fillFile(slot.querySelector('.mfile'),m.fid,m.mask);
 }
 async function fillFile(box,fid,mask){
@@ -260,6 +273,116 @@ window.addEventListener('message',e=>{
   if(st===1||st===3)y.classList.add('started','playing');else if(st===2||st===0||st===5||st===-1)y.classList.remove('playing');
   const b=y.querySelector('.mtoggle');if(b)b.textContent=y.classList.contains('playing')?'Megállítás':'Folytatás';
 });
+/* Spotify részlet: a Spotify iFrame API vezérlőjével a részlet elejére tekerünk, a végén megállítjuk.
+   Bejelentkezés nélkül a beágyazott lejátszó csak 30 mp-es előnézetet ad, abban nem lehet tekerni. */
+const SPOT=(()=>{
+  let api=null;
+  const load=()=>api||(api=new Promise((res,rej)=>{
+    let done=false;
+    const fail=()=>{if(done)return;done=true;api=null;s.remove();rej(new Error('A Spotify lejátszó nem töltődött be.'));};
+    window.onSpotifyIframeApiReady=A=>{if(done)return;done=true;res(A);};
+    const s=document.createElement('script');s.src='https://open.spotify.com/embed/iframe-api/v1';s.async=true;s.onerror=fail;
+    document.head.appendChild(s);
+    setTimeout(fail,15000);
+  }));
+  /* box: a .sp elem (benne .sph helyőrző). clip: {s,e} vagy null. onUpd: állapotfigyelő (szerkesztőnek). */
+  async function mount(box,url,clip,onUpd){
+    const A=await load(),sp=GM.spInfo(url),ph=box.querySelector('.sph');
+    if(!sp||!ph||!box.isConnected)return null;
+    const P={ctl:null,clip,pos:0,dur:0,paused:true,started:false,ended:false,sawPause:false,enforce:!!clip,preview:false};
+    box._sp=P;
+    await new Promise(res=>A.createController(ph,{uri:'spotify:'+sp.kind+':'+sp.id,width:'100%',height:152},c=>{P.ctl=c;res();}));
+    P.ctl.addListener('playback_update',e=>{
+      const d=e&&e.data;if(!d)return;
+      P.pos=d.position/1000;P.dur=d.duration/1000;P.paused=d.isPaused;
+      P.preview=P.dur>0&&P.dur<=30.5;
+      const w=box.querySelector('.spwarn');if(w)w.hidden=!(P.preview&&P.clip);
+      if(!P.paused)P.started=true;
+      const c=P.clip;
+      if(P.enforce&&c&&!P.preview&&!d.isBuffering){
+        if(P.paused){if(P.ended)P.sawPause=true;}
+        else if(c.e!=null&&P.pos>=c.e){
+          if(P.ended&&P.sawPause){P.ended=P.sawPause=false;P.ctl.seek(c.s||0);}
+          else if(!P.ended){P.ended=true;P.ctl.pause();}
+        }
+        else if(P.pos<(c.s||0)-1.5){P.ctl.seek(c.s||0);}
+      }
+      if(onUpd)onUpd(P);
+    });
+    return P;
+  }
+  /* A részlet elejéről indít. */
+  function playClip(P,c){
+    if(!P||!P.ctl)return;
+    c=c||P.clip;P.ended=P.sawPause=false;
+    if(!P.started){P.ctl.play();return;}
+    P.ctl.seek(c?c.s||0:0);P.ctl.resume();
+  }
+  return {load,mount,playClip};
+})();
+/* Ha a vezérlő nem töltődik be, marad a sima beágyazott lejátszó (részlet nélkül). */
+function spFallback(box,url){
+  const sp=GM.spInfo(url),w=box.querySelector('.spwin');if(!sp||!w||!box.isConnected)return;
+  w.innerHTML=`<iframe src="https://open.spotify.com/embed/${sp.kind}/${sp.id}" title="Lejátszó" allow="autoplay; encrypted-media; clipboard-write" loading="eager"></iframe>`;
+  box.querySelectorAll('[data-act="spplay"],[data-act="spstop"]').forEach(b=>b.remove());
+  const m=box.querySelector('.mclip');if(m)m.textContent+=' (tekerd oda kézzel)';
+}
+
+/* Részlet kiválasztása a Tartalom fülön: meghallgatod, és a lejátszás közben megjelölöd a kezdetét és a végét. */
+let CED=null;
+async function clipOpen(qid){
+  const q=(S.custom||[]).find(x=>x.id===qid);if(!q||!q.media||!GM.spInfo(q.media.url)||CED)return;
+  const cur=clipOf(q);
+  const ov=document.createElement('div');ov.className='modal';
+  ov.innerHTML=`<div class="panel mk-panel"><h3 style="font-size:30px;margin:0 0 4px">Zenerészlet</h3><p class="muted" style="margin:0 0 12px">${esc(q.text)}</p>
+    <div class="sp cedit"><div class="spwin"><div class="sph"><span class="mload">Lejátszó betöltése…</span></div></div></div>
+    <p class="cpos"><b id="cpos">0:00</b> <span class="muted" id="cdur"></span></p>
+    <p class="spwarn" id="cwarn" hidden>Ez a lejátszó most csak a 30 mp-es előnézetet adja, mert ebben a böngészőben nincs bejelentkezve Spotify-fiók. Jelentkezz be a lejátszó Bejelentkezés gombjával, és nyisd meg újra ezt az ablakot. A részletet így is elmentheted kézzel beírva.</p>
+    <div class="row cfields"><label class="muted" for="cs">Kezdet</label><input class="fld cnum" id="cs" placeholder="1:05" value="${esc(cur?GM.mmss(cur.s||0):'')}"><button class="btn soft" data-act="cnow" data-v="cs">Most</button>
+    <label class="muted" for="ce">Vége</label><input class="fld cnum" id="ce" placeholder="1:35" value="${esc(cur&&cur.e!=null?GM.mmss(cur.e):'')}"><button class="btn soft" data-act="cnow" data-v="ce">Most</button>
+    <button class="btn soft" data-act="ctry">Részlet meghallgatása</button></div>
+    <p class="muted" style="margin:4px 0 0">Indítsd el a zenét, és a megfelelő pillanatban érintsd meg a Most gombot. A vége nem kötelező, de nélküle a zene a részlet után is szól tovább.</p>
+    <p class="muted" style="margin:10px 0 0">Hogy a táblázatban is megmaradjon, másold be ezt a linket a kérdés Link oszlopába (vagy írd a részletet egy Részlet nevű oszlopba):</p>
+    <div class="row"><input class="fld" id="clink" readonly style="flex:1 1 300px;margin:0"><button class="btn soft" data-act="ccopy">Másolás</button></div>
+    <div class="row" style="margin-top:14px"><button class="btn" data-act="csave">Mentés ezen az iPaden</button><button class="btn soft" data-act="ccancel">Mégse</button>${cur?'<button class="btn line" data-act="cdel">Részlet törlése</button>':''}<span class="muted" id="cstat"></span></div></div>`;
+  document.body.appendChild(ov);
+  CED={q,ov,P:null};
+  const $=x=>ov.querySelector(x);
+  const link=()=>{const c=clipRead(true);$('#clink').value=GM.withClip(q.media.url,c||null);};
+  ['#cs','#ce'].forEach(x=>$(x).addEventListener('input',link));link();
+  try{
+    CED.P=await SPOT.mount($('.cedit'),q.media.url,null,P=>{
+      if(!CED||CED.ov!==ov)return;
+      $('#cpos').textContent=GM.mmss(P.pos);$('#cdur').textContent=P.dur?'/ '+GM.mmss(P.dur):'';
+      $('#cwarn').hidden=!P.preview;
+    });
+  }catch(e){const b=$('.sph');if(b)b.textContent=e.message||'A lejátszó nem töltődött be.';}
+}
+/* A beírt kezdet és vég; quiet: hibánál nem ír ki semmit. */
+function clipRead(quiet){
+  if(!CED)return null;
+  const ov=CED.ov,a=ov.querySelector('#cs').value.trim(),b=ov.querySelector('#ce').value.trim(),st=ov.querySelector('#cstat');
+  if(!a&&!b)return '';
+  const c=GM.parseClip((a||'0')+(b?'-'+b:''));
+  if(!quiet)st.textContent=c?'':'Ezt nem értem. Írd így: 1:05, a vége pedig a kezdet utáni legyen.';
+  return c;
+}
+function clipClose(){if(CED){const P=CED.P;try{P&&P.ctl&&P.ctl.destroy();}catch(e){}CED.ov.remove();CED=null;}}
+function clipAct(act,v,b){
+  if(!CED)return;
+  const ov=CED.ov,P=CED.P;
+  if(act==='cnow'){if(!P||!P.started){ov.querySelector('#cstat').textContent='Előbb indítsd el a zenét a lejátszóban.';return;}ov.querySelector('#'+v).value=GM.mmss(P.pos);ov.querySelector('#'+v).dispatchEvent(new Event('input'));return;}
+  if(act==='ctry'){const c=clipRead(false);if(!c||!P)return;P.clip=c;P.enforce=true;SPOT.playClip(P,c);return;}
+  if(act==='ccopy'){const i=ov.querySelector('#clink');i.select();try{navigator.clipboard.writeText(i.value).then(()=>toast('Link kimásolva'),()=>document.execCommand('copy'));}catch(e){document.execCommand('copy');}return;}
+  if(act==='ccancel'){clipClose();return;}
+  if(act==='cdel'||act==='csave'){
+    let val='';
+    if(act==='csave'){const c=clipRead(false);if(c===null)return;val=c?GM.clipStr(c):'';}
+    S.clips=S.clips||{};S.clips[clipKey(CED.q)]=val;save();clipClose();render();
+    toast(val?'Részlet elmentve ezen az iPaden':'Részlet törölve ezen az iPaden');
+  }
+}
+
 /* Az #app frissítése úgy, hogy az éppen szóló média eleme a helyén maradjon. */
 function setApp(app,html){
   const t=document.createElement('template');t.innerHTML=html;
@@ -470,8 +593,10 @@ function mediaCell(q){
   const m=q.media;if(!m)return '';
   const names={foto:'fotó',video:'videó',zene:'zene',link:'link'},out=[];
   if(m.fid)out.push('feltöltött '+(names[m.t]||'fájl')+(m.mask?' takarással':''));
-  if(m.url)out.push(GM.ytInfo(m.url)?'YouTube':GM.spInfo(m.url)?'Spotify':'link');
-  const edit=m.fid&&m.t==='foto'?` <button class="btn soft sm" data-act="medit" data-v="${esc(q.id)}">${m.mask?'Takarás szerkesztése':'Takarás'}</button>`:'';
+  const cl=clipOf(q);
+  if(m.url)out.push((GM.ytInfo(m.url)?'YouTube':GM.spInfo(m.url)?'Spotify':'link')+(cl?', részlet: '+GM.clipText(cl):''));
+  let edit=m.fid&&m.t==='foto'?` <button class="btn soft sm" data-act="medit" data-v="${esc(q.id)}">${m.mask?'Takarás szerkesztése':'Takarás'}</button>`:'';
+  if(m.url&&GM.spInfo(m.url)&&S.custom)edit+=` <button class="btn soft sm" data-act="cedit" data-v="${esc(q.id)}">${cl?'Részlet módosítása':'Részlet kiválasztása'}</button>`;
   return out.length?esc(out.join(' + '))+edit:'<span class="badge warn">'+(names[m.t]||'média')+' hiányzik</span>';
 }
 /* Takarás szerkesztése a játékmesternek: a kijelölés a táblázatba is visszaíródik, hogy minden eszközön ugyanaz legyen. */
@@ -562,6 +687,10 @@ document.addEventListener('click',e=>{
   if(act==='mretry'){const box=b.closest('.mfile');box.innerHTML='<span class="mload">Betöltés…</span>';const mq=QS()[S.idx];fillFile(box,v,mq&&mq.media&&mq.media.fid===v?mq.media.mask:'');return;}
   if(act==='mfetch'){fetchMedia(false);return;}
   if(act==='medit'){maskOpen(v);return;}
+  if(act==='cedit'){clipOpen(v);return;}
+  if(/^c(now|try|copy|cancel|del|save)$/.test(act)){clipAct(act,v,b);return;}
+  if(act==='spplay'){const sp=b.closest('.sp');SPOT.playClip(sp&&sp._sp);return;}
+  if(act==='spstop'){const sp=b.closest('.sp'),P=sp&&sp._sp;if(P&&P.ctl)P.ctl.pause();return;}
   if(act==='ledit'){locOpen(v);return;}
   if(act==='mcancel'){maskClose();return;}
   if(act==='msave'){maskSave(b);return;}

@@ -163,14 +163,48 @@
     const ts = x.searchParams.get('t') || x.searchParams.get('start') || '';
     const mm = ts.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/);
     const t = mm && ts ? (+mm[1] || 0) * 3600 + (+mm[2] || 0) * 60 + (+mm[3] || 0) : 0;
-    return { id, t };
+    return { id, t, clip: clipOfUrl(x) };
   }
   function spInfo(u) {
     let x; try { x = new URL(u); } catch (e) { return null; }
     if (x.hostname !== 'open.spotify.com') return null;
     const m = x.pathname.match(/\/(track|album|playlist|episode)\/([A-Za-z0-9]{10,40})/);
-    return m ? { kind: m[1], id: m[2] } : null;
+    return m ? { kind: m[1], id: m[2], clip: clipOfUrl(x) } : null;
   }
+
+  /* Részlet egy zenéből: kezdet és (nem kötelező) vége másodpercben.
+     Elfogadott alakok: „1:05-1:35”, „1:05–1:35”, „65-95”, „1:05” (csak kezdet). */
+  function secOf(t) {
+    t = String(t || '').trim().replace(',', '.');
+    let m = t.match(/^(\d{1,2}):(\d{1,2}):(\d{1,2}(?:\.\d+)?)$/);
+    if (m) return +m[1] * 3600 + +m[2] * 60 + +m[3];
+    m = t.match(/^(\d{1,3}):(\d{1,2}(?:\.\d+)?)$/);
+    if (m) return +m[1] * 60 + +m[2];
+    m = t.match(/^(\d+(?:\.\d+)?)\s*(?:mp|s)?$/i);
+    return m ? +m[1] : null;
+  }
+  function parseClip(v) {
+    v = String(v || '').trim();
+    if (!v) return null;
+    const p = v.split(/\s*[-–—]\s*/);
+    if (p.length > 2) return null;
+    const a = secOf(p[0]), b = p.length > 1 && p[1] !== '' ? secOf(p[1]) : null;
+    if (a == null || (p.length > 1 && p[1] !== '' && b == null)) return null;
+    if (b != null && b <= a) return null;
+    const r = { s: Math.round(a * 10) / 10 };
+    if (b != null) r.e = Math.round(b * 10) / 10;
+    return r.s || r.e ? r : null;
+  }
+  const mmss = (t) => { t = Math.max(0, Math.round(t)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+  const clipText = (c) => (c ? mmss(c.s || 0) + (c.e != null ? '–' + mmss(c.e) : ' (kezdet)') : '');
+  const clipStr = (c) => (c ? mmss(c.s || 0) + (c.e != null ? '-' + mmss(c.e) : '') : '');
+  /* A link végére írt részlet: …/track/xyz#1:05-1:35 */
+  function clipOfUrl(x) {
+    const h = decodeURIComponent(String(x.hash || '').slice(1));
+    return h ? parseClip(h) : null;
+  }
+  /* A link a részlettel együtt, a táblázatba másoláshoz. */
+  const withClip = (u, c) => String(u || '').split('#')[0] + (c ? '#' + clipStr(c) : '');
 
   function importRows(text) { return importTable(parseTSV(text)); }
 
@@ -184,7 +218,7 @@
     const c = {
       text: col('Feladat rövid leírása', 'Feladat'), cat: col('Feladat típusa'), author: col('Ötletgazda'), to: col('Kinek szól a kérdés'),
       kor: col('Korszak'), loc: col('Helyszín'), A: col('A'), B: col('B'), C: col('C'), D: col('D'), ok: col('Helyes'), story: col('Sztori'),
-      link: col('Link', 'Média link'), media: col('Média'), no: col('No', 'ID'), file: col('Fájl link'), fname: col('Fájl'), mask: col('Takarás'),
+      link: col('Link', 'Média link'), media: col('Média'), no: col('No', 'ID'), file: col('Fájl link'), fname: col('Fájl'), mask: col('Takarás'), clip: col('Részlet', 'Zene részlet'),
     };
     if (c.text < 0) throw new Error('Nem találom a „Feladat rövid leírása” oszlopot a fejlécben.');
     const g = (r, i) => (i >= 0 ? (r[i] || '').trim() : '');
@@ -209,6 +243,11 @@
       if (!t && fid) t = /\.(mp4|mov|m4v|webm)$/i.test(fn) ? 'video' : /\.(mp3|m4a|wav|aac|ogg)$/i.test(fn) ? 'zene' : 'foto';
       if (!t && url) t = 'link';
       if (t) q.media = { t, url, fid };
+      /* Zenerészlet: a Részlet oszlopból, vagy ha az üres, a link végéről (#1:05-1:35). */
+      if (q.media && url) {
+        const cl = parseClip(g(r, c.clip)) || (ytInfo(url) || spInfo(url) || {}).clip;
+        if (cl) q.media.clip = cl;
+      }
       const mk = g(r, c.mask);
       if (q.media && fid && /^[hk]:[\d.,;]+$/.test(mk)) q.media.mask = mk;
       if (g(r, c.no)) q.sid = g(r, c.no);
@@ -234,6 +273,6 @@
     { id: 's5', author: 'Ági', kind: 'kihivas', cat: 'találós', kor: 'apuka', text: 'Mutasd be 30 másodpercben a kedvenc filmkarakteredet!', to: 'Dani', sample: true },
   ];
 
-  const api = { setLocs, PROJ, pin, LOC_BASE, driveId, ytInfo, spInfo, LOCS, locByName, visited, CHAPTERS, PLAYERS, norm, playerByName, ready, roles, correctOf, autoRight, pointsFor, scoreboard, importRows, importTable, parseTSV, playable, SAMPLE };
+  const api = { setLocs, PROJ, pin, LOC_BASE, driveId, ytInfo, spInfo, parseClip, clipText, clipStr, withClip, mmss, LOCS, locByName, visited, CHAPTERS, PLAYERS, norm, playerByName, ready, roles, correctOf, autoRight, pointsFor, scoreboard, importRows, importTable, parseTSV, playable, SAMPLE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.GAME = api;
 })(typeof window !== 'undefined' ? window : globalThis);
