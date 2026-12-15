@@ -240,7 +240,7 @@
       const text = g(r, c.text);
       if (!text || /^PÉLDA/i.test(text)) return;
       const cat = g(r, c.cat), k = norm(cat);
-      const kind = /kepes/.test(k) ? 'kepes' : /mutogat|kihiv|szerep/.test(k) ? 'kihivas' : /valasztana|gabor-kor/.test(k) ? 'gabor' : 'abcd';
+      const kind = /korszakzar/.test(k) ? 'zaro' : /pillanat/.test(k) ? 'pillanat' : /kepes/.test(k) ? 'kepes' : /mutogat|kihiv|szerep/.test(k) ? 'kihivas' : /valasztana|gabor-kor/.test(k) ? 'gabor' : 'abcd';
       const opts = [g(r, c.A), g(r, c.B), g(r, c.C), g(r, c.D)];
       const okL = g(r, c.ok).toUpperCase(), ok = 'ABCD'.indexOf(okL.charAt(0));
       const q = { id: 'r' + (g(r, c.no) || ri), author: g(r, c.author), kind, cat, kor: norm(g(r, c.kor)), text, story: g(r, c.story) };
@@ -277,6 +277,59 @@
     return list.map((q, i) => [q, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map((x) => x[0]);
   }
 
+  /* ---------- ünnepi pillanatok ----------
+     Korszakzáró fotó (zaro) és Gábor-pillanat (pillanat): nem kérdések, a táblázatból jönnek, a játék közben jelennek meg. */
+  const KOR_NAME = { 'baba': 'baba', 'kisgyerek': 'kisgyerek', 'tini': 'tini', 'fiatal felnott': 'fiatal felnőtt', 'ferj': 'férj', 'apuka': 'apuka' };
+  const korName = (k) => KOR_NAME[k] || k || '';
+  /* Ha a korszakzáró fotóhoz nincs felirat, ez kerül rá. */
+  const CLOSE_LINE = {
+    'baba': 'Ezt is túléltük: a pelenkás évek!', 'kisgyerek': 'Ezt is túléltük: a homokozós évek!', 'tini': 'Ezt is túléltük: a tiniévek!',
+    'fiatal felnott': 'Ezt is túléltük: a fiatal felnőtt évek!', 'ferj': 'Ezt is túléltük: a férjjé válás!', 'apuka': 'Ezt is túléltük: az apukaévek (eddig)!',
+  };
+  const closeLine = (k) => CLOSE_LINE[k] || 'Ezt is túléltük!';
+  /* Egy korszak záró fotója: az első ilyen sor a táblázatban, amelyhez fotó tartozik. */
+  const closeOf = (all, kor) => (all || []).find((x) => x.kind === 'zaro' && x.kor === kor && x.media && x.media.fid) || null;
+  const moments = (all) => (all || []).filter((x) => x.kind === 'pillanat' && ((x.media && x.media.fid) || x.text));
+
+  /* A korszak bajnoka: aki a korszak kérdéseiből a legtöbb pontot szerezte (holtversenynél többen). */
+  function champions(qs, results, off, kor) {
+    const t = {};
+    PLAYERS.forEach((p) => (t[p.id] = 0));
+    qs.forEach((q) => { const res = results[q.id]; if (q.kor === kor && res) PLAYERS.forEach((p) => (t[p.id] += pointsFor(p.id, q, res, off))); });
+    const max = Math.max(0, ...PLAYERS.filter((p) => !off[p.id]).map((p) => t[p.id]));
+    return { pts: max, ids: max > 0 ? PLAYERS.filter((p) => !off[p.id] && t[p.id] === max).map((p) => p.id) : [] };
+  }
+  /* Poénos cím a korszak bajnokának. */
+  const CHAMP_TITLE = {
+    'baba': 'Cumi-bajnok', 'kisgyerek': 'Homokozó-bajnok', 'tini': 'Osztályelső (végre!)',
+    'fiatal felnott': 'Albérlet-legenda', 'ferj': 'Hivatalos Gábor-tolmács', 'apuka': 'Apavicc-nagymester',
+  };
+  function champTitle(kor, ids) {
+    if (!ids.length) return 'Ebben a korszakban senki nem szerzett pontot. Gábor titkai biztonságban vannak.';
+    if (ids.length === 1 && ids[0] === 'gabor') return 'Gábor ismeri saját magát. Meglepő!';
+    return (ids.length > 1 ? 'Megosztott cím: ' : '') + (CHAMP_TITLE[kor] || 'A korszak bajnoka');
+  }
+
+  /* Gábor-szakértő: hány találata van zsinórban egy játékosnak az idx-edik kérdéssel bezárólag.
+     Csak az számít, ahol tippelt; a kihívás és a saját mesélése nem szakítja meg a sorozatot. */
+  function streak(pid, qs, results, off, idx) {
+    let n = 0;
+    for (let i = 0; i <= idx && i < qs.length; i++) {
+      const q = qs[i], res = results[q.id];
+      if (!res || q.kind === 'kihivas') continue;
+      if (q.kind !== 'kepes' && res.correct == null) continue;
+      if (!roles(q, off).tippers.some((p) => p.id === pid)) continue;
+      n = (res.right || []).includes(pid) ? n + 1 : 0;
+    }
+    return n;
+  }
+  /* Akik ezzel a kérdéssel értek el legalább 3 találatot zsinórban: [{id, n}]. */
+  function experts(qs, results, off, idx) {
+    const q = qs[idx], res = q && results[q.id];
+    if (!res || q.kind === 'kihivas') return [];
+    return PLAYERS.filter((p) => (res.right || []).includes(p.id)).map((p) => ({ id: p.id, n: streak(p.id, qs, results, off, idx) })).filter((x) => x.n >= 3);
+  }
+
   /* Általános mintakérdések, hogy a rendszer a tábla nélkül is kipróbálható legyen (nincs bennük személyes adat). */
   const SAMPLE = [
     { id: 's1', author: 'Dani', kind: 'abcd', cat: 'találós', kor: 'baba', text: 'Melyik bolygó a Naprendszer legnagyobbja?', opts: ['Szaturnusz', 'Jupiter', 'Neptunusz', 'Föld'], correct: 1, story: 'Minta kérdés.', sample: true },
@@ -286,6 +339,6 @@
     { id: 's5', author: 'Ági', kind: 'kihivas', cat: 'találós', kor: 'apuka', text: 'Mutasd be 30 másodpercben a kedvenc filmkarakteredet!', to: 'Dani', sample: true },
   ];
 
-  const api = { setLocs, PROJ, pin, LOC_BASE, driveId, ytInfo, spInfo, parseClip, clipText, clipStr, withClip, mmss, LOCS, locByName, visited, CHAPTERS, PLAYERS, norm, playerByName, ready, roles, performers, correctOf, autoRight, pointsFor, scoreboard, importRows, importTable, parseTSV, playable, SAMPLE };
+  const api = { korName, closeLine, closeOf, moments, champions, champTitle, streak, experts, setLocs, PROJ, pin, LOC_BASE, driveId, ytInfo, spInfo, parseClip, clipText, clipStr, withClip, mmss, LOCS, locByName, visited, CHAPTERS, PLAYERS, norm, playerByName, ready, roles, performers, correctOf, autoRight, pointsFor, scoreboard, importRows, importTable, parseTSV, playable, SAMPLE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.GAME = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -290,3 +290,40 @@ body.phone .eyebrow{color:var(--sun)}
 .cpos{font-family:var(--display);font-size:28px;margin:10px 0 4px;font-variant-numeric:tabular-nums}
 .cfields{align-items:center}
 .cnum{width:110px;display:inline-block;margin:0}
+
+/* ---------- ünnepi pillanatok: korszakzáró plakát, Gábor-pillanat, Gábor-szakértő ---------- */
+.closing{display:grid;gap:22px}
+.poster{position:relative;overflow:hidden;border:3px solid var(--ink);border-radius:20px;box-shadow:8px 8px 0 var(--hot);background:var(--deep);min-height:min(62vh,640px);display:flex;align-items:flex-end;isolation:isolate}
+.poster .pbg{position:absolute;inset:-30px;background-size:cover;background-position:center;filter:blur(26px) brightness(.55) saturate(1.2);z-index:-2}
+.poster img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;z-index:-1;opacity:0;transform:scale(1.06);transition:opacity .8s ease,transform 6s ease-out}
+.poster.ready img{opacity:1;transform:scale(1)}
+.poster::after{content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(180deg,rgba(14,10,51,0) 35%,rgba(14,10,51,.86) 100%),repeating-linear-gradient(180deg,transparent 0 3px,rgba(0,0,0,.12) 3px 4px)}
+.poster.nophoto{background:repeating-linear-gradient(180deg,transparent 0 22px,var(--deep) 22px 30px),var(--sunset)}
+.poster.nophoto::after{background:linear-gradient(180deg,rgba(14,10,51,.15),rgba(14,10,51,.75))}
+.osd{position:absolute;top:18px;left:22px;right:22px;display:flex;justify-content:space-between;font-family:var(--display);font-weight:800;font-size:28px;color:var(--cream);letter-spacing:.06em;text-shadow:2px 2px 0 var(--deep)}
+.cap{padding:28px 34px 30px;width:100%}
+.ptag{display:inline-block;font-family:var(--display);font-style:italic;font-weight:800;text-transform:uppercase;font-size:clamp(20px,2.4vw,30px);color:var(--ink);background:var(--sun);border:3px solid var(--ink);border-radius:10px;padding:2px 14px;margin:0 0 14px;transform:rotate(-2deg);box-shadow:4px 4px 0 var(--hot)}
+.pcap,.mquote{font-family:var(--display);font-style:italic;font-weight:800;text-transform:uppercase;line-height:.9;letter-spacing:-.005em;margin:0;text-wrap:balance}
+.pcap{font-size:clamp(54px,8.6vw,132px);color:var(--sun);filter:drop-shadow(.05em .05em 0 var(--hot)) drop-shadow(.02em .02em 0 var(--deep))}
+.pcap span,.mquote span{display:inline-block;opacity:0;animation:stamp .5s cubic-bezier(.2,1.6,.4,1) forwards;animation-delay:calc(.5s + var(--i) * .16s)}
+@keyframes stamp{0%{opacity:0;transform:translateY(.4em) scale(1.6) rotate(-4deg)}100%{opacity:1;transform:none}}
+.champ{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:18px 30px;box-shadow:8px 8px 0 var(--sun)}
+.champ .cname{font-size:clamp(48px,6vw,84px);text-transform:uppercase;margin:4px 0 2px;color:var(--hot)}
+.champ .ctitle{font-family:var(--display);font-style:italic;font-weight:800;font-size:clamp(26px,3vw,38px);line-height:1.05;margin:0 0 6px}
+.moment{text-align:center;padding:10px 0}
+.moment .ptag{font-size:clamp(28px,3.6vw,44px);animation:pop .6s ease 1}
+.moment .mrow{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:30px 50px;margin-top:20px}
+.polaroid{background:#fff;padding:16px 16px 64px;border-radius:6px;box-shadow:10px 10px 0 var(--hot);transform:rotate(-4deg);animation:drop .7s cubic-bezier(.2,1.4,.4,1) both;max-width:min(46vw,520px)}
+.polaroid img{display:block;max-width:100%;max-height:56vh;opacity:0;transition:opacity .6s}
+.polaroid.ready img{opacity:1}
+@keyframes drop{0%{opacity:0;transform:translateY(-40vh) rotate(14deg)}100%{opacity:1;transform:rotate(-4deg)}}
+.mquote{font-size:clamp(44px,6vw,92px);color:var(--cream);max-width:min(90vw,900px);filter:drop-shadow(.05em .05em 0 var(--hot))}
+.polaroid+.mquote{max-width:min(44vw,700px);text-align:left}
+.expert{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 12px}
+.expert div{display:flex;align-items:baseline;gap:10px;background:var(--sun);border:3px solid var(--ink);border-radius:14px;padding:6px 16px;box-shadow:5px 5px 0 var(--hot);animation:pop .6s ease 2}
+.expert b{font-family:var(--display);font-style:italic;font-weight:800;font-size:32px;text-transform:uppercase;line-height:1}
+.expert span{font-family:var(--display);font-weight:700;font-size:22px}
+.pexpert{display:grid;gap:2px;background:var(--sun);color:var(--ink);border:4px solid var(--deep);border-radius:18px;box-shadow:6px 6px 0 var(--hot);padding:12px 16px;margin-right:6px;animation:pop .6s ease 2}
+.pexpert b{font-family:var(--display);font-style:italic;font-size:36px;line-height:1;text-transform:uppercase}
+.pexpert span{font-weight:700}
+@media (prefers-reduced-motion:reduce){.pcap span,.mquote span{animation:none;opacity:1}.polaroid,.expert div,.pexpert{animation:none}}
