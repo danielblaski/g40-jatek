@@ -6,18 +6,18 @@
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:,">
 <title>G40 – tévés képernyő</title>
-<link rel="stylesheet" href="style.css?v=12">
-<link rel="stylesheet" href="mask.css?v=12">
+<link rel="stylesheet" href="style.css?v=13">
+<link rel="stylesheet" href="mask.css?v=13">
 </head>
 <body>
 <div class="top" id="top"></div>
 <main id="app"></main>
-<script src="vendor/peerjs.min.js?v=12"></script>
-<script src="vendor/qrcode.js?v=12"></script>
-<script src="common.js?v=12"></script>
-<script src="game.js?v=12"></script>
-<script src="mask.js?v=12"></script>
-<script src="map-data.js?v=12"></script>
+<script src="vendor/peerjs.min.js?v=13"></script>
+<script src="vendor/qrcode.js?v=13"></script>
+<script src="common.js?v=13"></script>
+<script src="game.js?v=13"></script>
+<script src="mask.js?v=13"></script>
+<script src="map-data.js?v=13"></script>
 <script>
 /* Tévés (házigazda) oldal: ezt nyitjuk meg az iPaden, és tükrözzük a tévére.
    A játékállás az iPad böngészőjében van elmentve, a telefonok csak szavaznak. */
@@ -417,11 +417,13 @@ function play(qs){
   const teller=a?`Mesélő: <b>${esc(a.name)}</b>${a.alias?' ('+esc(a.alias)+')':''}`:(q.sample?'Minta kérdés':'Ötletgazda: '+esc(q.author||'?'));
   let h=`<div class="panel">${head(q,qs)}`;
   if(q.kind==='kihivas'){
-    const perf=playerByName(q.to);
-    h+=`<p class="muted" style="margin:14px 0 0">Kihívás · előadja: <b>${esc(q.to||'?')}</b> · ${teller}</p><h1 class="qtext">${esc(q.text)}</h1>${mediaBox(q,!!res)}
+    const who=GM.performers(q,res),pts=res?res.pts:null;
+    h+=`<p class="muted" style="margin:14px 0 0">Kihívás · előadja: <b>${who.length?who.map(id=>esc(PLAYERS.find(p=>p.id===id).name)).join(', '):esc(q.to||'?')}</b> · ${teller}</p><h1 class="qtext">${esc(q.text)}</h1>${mediaBox(q,!!res)}
     <div class="row"><div class="timer" id="timer">1:00</div><button class="btn soft" data-act="timer" data-v="60">60 mp indítása</button></div></div>
-    <div class="scorebar"><b>Hány pontot ér az előadás?</b> <span class="muted">A mesélő dönt.</span>
-      <div class="row pts" style="margin:12px 0">${[0,1,2].map(n=>`<button data-act="pts" data-v="${n}" class="${res&&res.pts===n?'on':''}">${n}</button>`).join('')}<span class="muted">${perf?esc(perf.name)+' kapja':'nincs ilyen játékos'}</span></div>
+    <div class="scorebar"><b>Ki adja elő?</b> <span class="muted">${who.length?'Érintsd meg a neveket a javításhoz. Többen is lehetnek.':'Érintsd meg, ki adja elő. Többen is lehetnek.'}</span>
+      <div class="chips">${PLAYERS.map(p=>`<button class="chip ${who.includes(p.id)?'on':''}" data-act="perf" data-v="${p.id}">${esc(p.name)}${who.includes(p.id)&&pts?' · +'+pts:''}</button>`).join('')}</div>
+      <b>Hány pontot ér az előadás?</b> <span class="muted">A mesélő dönt. Minden előadó ennyit kap.</span>
+      <div class="row pts" style="margin:12px 0">${[0,1,2,3].map(n=>`<button data-act="pts" data-v="${n}" class="${pts===n?'on':''}">${n}</button>`).join('')}<span class="muted">${!who.length?'Még senki nincs kijelölve.':pts==null?'Válassz pontszámot.':''}</span></div>
       <div class="row"><button class="btn big" data-act="next">Tovább</button><button class="btn soft" data-act="prev">Vissza</button></div></div>`;
     return h;
   }
@@ -708,9 +710,10 @@ document.addEventListener('click',e=>{
   if(act==='tog'&&r){const i=r.right.indexOf(v);if(i>=0)r.right.splice(i,1);else r.right.push(v);}
   if(act==='all'&&r)r.right=GM.roles(q,S.off).tippers.map(p=>p.id);
   if(act==='none'&&r)r.right=[];
-  if(act==='pts'&&q){S.results[q.id]={pts:+v};}
+  if(act==='pts'&&q&&q.kind==='kihivas'){S.results[q.id]={pts:+v,who:GM.performers(q,r).slice()};}
+  if(act==='perf'&&q&&q.kind==='kihivas'){const w=GM.performers(q,r).slice(),i=w.indexOf(v);if(i>=0)w.splice(i,1);else w.push(v);S.results[q.id]={pts:r?r.pts:null,who:w};}
   if(act==='next'){
-    if(q&&q.kind==='kihivas'&&!S.results[q.id])S.results[q.id]={pts:0};
+    if(q&&q.kind==='kihivas'&&!S.results[q.id])S.results[q.id]={pts:0,who:GM.performers(q)};
     S.idx++;const nq=qs[S.idx];
     S.phase=nq&&nq.kor!==q.kor?'chapter':'q';
     if(!nq)G40.confetti(140);

@@ -109,10 +109,23 @@
     return r.tippers.filter((p) => votes && votes[p.id] === correct).map((p) => p.id);
   }
 
+  /* Kihívás: kik adják elő. A tévén átállítható (res.who); alapból a „Kinek szól a kérdés” oszlop nevei
+     (több név is lehet, vesszővel vagy „és”-sel, ragozva is: „Daninak és Mannának”). */
+  function performers(q, res) {
+    if (res && Array.isArray(res.who)) return res.who;
+    const ids = [];
+    String(q.to || '').split(/\s*(?:,|;|\/|&|\+)\s*|\s+(?:és|es)\s+/i).forEach((t) => {
+      const w = norm(t); if (!w) return;
+      const p = playerByName(w) || playerByName(w.replace(/(nak|nek|nal|nel|tol|val|vel)$/, ''));
+      if (p && !ids.includes(p.id)) ids.push(p.id);
+    });
+    return ids;
+  }
+
   /* Egy kérdés pontjai egy játékosnak. */
   function pointsFor(pid, q, res, off) {
     if (!res) return 0;
-    if (q.kind === 'kihivas') { const perf = playerByName(q.to); return perf && perf.id === pid ? res.pts || 0 : 0; }
+    if (q.kind === 'kihivas') return performers(q, res).includes(pid) ? res.pts || 0 : 0;
     if (q.kind === 'kepes') return (res.right || []).includes(pid) ? 1 : 0;
     const r = roles(q, off), right = res.right || [];
     let pts = right.includes(pid) ? 1 : 0;
@@ -273,6 +286,6 @@
     { id: 's5', author: 'Ági', kind: 'kihivas', cat: 'találós', kor: 'apuka', text: 'Mutasd be 30 másodpercben a kedvenc filmkarakteredet!', to: 'Dani', sample: true },
   ];
 
-  const api = { setLocs, PROJ, pin, LOC_BASE, driveId, ytInfo, spInfo, parseClip, clipText, clipStr, withClip, mmss, LOCS, locByName, visited, CHAPTERS, PLAYERS, norm, playerByName, ready, roles, correctOf, autoRight, pointsFor, scoreboard, importRows, importTable, parseTSV, playable, SAMPLE };
+  const api = { setLocs, PROJ, pin, LOC_BASE, driveId, ytInfo, spInfo, parseClip, clipText, clipStr, withClip, mmss, LOCS, locByName, visited, CHAPTERS, PLAYERS, norm, playerByName, ready, roles, performers, correctOf, autoRight, pointsFor, scoreboard, importRows, importTable, parseTSV, playable, SAMPLE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.GAME = api;
 })(typeof window !== 'undefined' ? window : globalThis);
