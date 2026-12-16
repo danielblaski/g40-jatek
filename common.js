@@ -60,18 +60,21 @@
       return { send: (m) => bc.postMessage({ to: 'host', from: id, m }) };
     }
     let peer, conn, dead = false, retrying = false;
-    function retry() {
+    function retry(e) {
       if (dead || retrying) return;
       retrying = true;
-      h.onClose && h.onClose();
+      h.onClose && h.onClose(e && e.type ? e.type : (e === 'timeout' ? 'timeout' : ''));
       try { peer.destroy(); } catch (e) {}
       setTimeout(() => { retrying = false; start(); }, 2000);
     }
     function start() {
       peer = new Peer({ debug: 1 });
       peer.on('open', () => {
+        h.onStage && h.onStage('server');
         conn = peer.connect(G.hostId(room), { reliable: true });
-        conn.on('open', () => h.onOpen && h.onOpen());
+        /* Ha a szerver megvan, de a közvetlen kapcsolat 15 mp alatt sem jön létre, újrapróbáljuk (és jelezzük az okát). */
+        const c = conn, t = setTimeout(() => { if (conn === c && !c.open) retry('timeout'); }, 15000);
+        conn.on('open', () => { clearTimeout(t); h.onOpen && h.onOpen(); });
         conn.on('data', (m) => h.onMsg(m));
         conn.on('close', retry);
         conn.on('error', retry);

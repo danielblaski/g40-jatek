@@ -12,7 +12,7 @@
 <body class="phone">
 <div class="pw" id="app"></div>
 <script src="vendor/peerjs.min.js?v=15"></script>
-<script src="common.js?v=15"></script>
+<script src="common.js?v=16"></script>
 <script>
 /* Telefonos oldal: mindenkinek a saját A–D választója. A kérdés szövege és a válaszok a tévés oldaltól jönnek. */
 const {PLAYERS,esc}=G40, L=G40.LETTERS;
@@ -27,7 +27,8 @@ const nameOf=id=>(PLAYERS.find(p=>p.id===id)||{}).name||'';
 function connect(){
   C=G40.client(room,{
     onOpen(){online=true;C.send({t:'hello',pid:pid});render();},
-    onClose(){online=false;render();},
+    onClose(why){online=false;if(why)lastErr=why;render();},
+    onStage(x){if(x==='server'){srvOk=true;if(!st)render();}},
     onMsg(m){
       if(!m||typeof m!=='object')return;
       if(m.t==='who'){players=m.players;if(!pid)render();}
@@ -47,6 +48,12 @@ function vote(v){
   st.my=v;C.send({t:'vote',v});render();
   try{navigator.vibrate&&navigator.vibrate(30);}catch(e){}
 }
+/* Hibakereső felirat, ha sokáig nem jön létre a kapcsolat: kiírja, melyik lépésnél akad el. */
+let lastErr='',srvOk=false;const t0=Date.now();setTimeout(()=>{if(!st)render();},12500);
+const diag=()=>lastErr==='peer-unavailable'?'A tévés oldal nem érhető el ezzel a kóddal. Nézd meg, hogy a tévén nyitva van-e a játék (és nincs-e lezárva az iPad), majd olvasd be újra a QR-kódot.'
+  :lastErr==='timeout'?'A tévét megtalálta, de a közvetlen kapcsolat nem jön létre. Próbáld úgy, hogy a telefon ugyanazon a wifin legyen, mint az iPad.'
+  :!srvOk?'Nem érem el a kapcsolódási szervert'+(lastErr?' ('+esc(lastErr)+')':'')+'. Lehet, hogy átmenetileg nem működik, vagy a hálózat tiltja.'
+  :'Még próbálkozom… ('+esc(lastErr||'várakozás')+')';
 const bar=()=>`<div class="pbar"><span><span class="dot ${online?'ok':''}"></span>${online?'Kapcsolódva':'Kapcsolódás…'}</span><span>${pid?esc(nameOf(pid))+' · '+(st?st.score:0)+' pont':''}</span></div>`;
 const foot=()=>pid?`<button class="pfoot" data-act="switch">Nem ${esc(nameOf(pid))} vagy? Névváltás</button>`:'';
 
@@ -58,7 +65,7 @@ function render(){
       <div class="names">${PLAYERS.map(p=>`<button data-act="pick" data-v="${p.id}">${esc(p.name)}</button>`).join('')}</div>`;
     return;
   }
-  if(!st){app.innerHTML=bar()+`<div class="big">Egy pillanat…</div><p style="opacity:.85">Kapcsolódás a tévéhez.</p>`+foot();return;}
+  if(!st){app.innerHTML=bar()+`<div class="big">Egy pillanat…</div><p style="opacity:.85">Kapcsolódás a tévéhez.</p>`+(Date.now()-t0>12000?`<div class="pnote">${diag()}</div>`:'')+foot();return;}
   let h=bar();
   if(st.phase==='lobby')h+=`<div class="big">Szia, ${esc(nameOf(pid))}!</div><div class="pnote">Csatlakoztál. A játék hamarosan indul, ezt a képernyőt hagyd nyitva.</div>`;
   else if(st.phase==='chapter')h+=`<p class="eyebrow">${st.n}. kérdés jön a ${st.total}-ből</p><div class="big" style="text-transform:uppercase;font-size:72px">${esc(st.ch||'Új fejezet')}</div><div class="pnote">Mindjárt jön a következő kérdés.</div>`;
