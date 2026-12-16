@@ -5,19 +5,29 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:,">
-<title>G40 – tévés képernyő</title>
-<link rel="stylesheet" href="style.css?v=14">
-<link rel="stylesheet" href="mask.css?v=14">
+<title>G40 Szülinapp – tévés képernyő</title>
+<link rel="stylesheet" href="style.css?v=15">
+<link rel="stylesheet" href="mask.css?v=15">
 </head>
 <body>
+<div id="splash" class="splash" role="button" tabindex="0" aria-label="G40 Szülinapp – érintsd meg a kezdéshez">
+  <img src="kezdokep.jpg?v=15" alt="G40 Szülinapp">
+  <p class="hint">Érintsd meg a kezdéshez</p>
+</div>
+<script>
+/* Kezdőképernyő: érintésre (vagy billentyűre) eltűnik, alatta a játék kezdőlapja. */
+(function(){const sp=document.getElementById('splash');let gone=false;
+  function go(e){if(gone)return;gone=true;if(e){e.preventDefault();e.stopPropagation();}sp.classList.add('out');setTimeout(()=>sp.remove(),450);document.removeEventListener('keydown',go,true);}
+  sp.addEventListener('click',go);document.addEventListener('keydown',go,true);})();
+</script>
 <div class="top" id="top"></div>
 <main id="app"></main>
-<script src="vendor/peerjs.min.js?v=14"></script>
-<script src="vendor/qrcode.js?v=14"></script>
-<script src="common.js?v=14"></script>
-<script src="game.js?v=14"></script>
-<script src="mask.js?v=14"></script>
-<script src="map-data.js?v=14"></script>
+<script src="vendor/peerjs.min.js?v=15"></script>
+<script src="vendor/qrcode.js?v=15"></script>
+<script src="common.js?v=15"></script>
+<script src="game.js?v=15"></script>
+<script src="mask.js?v=15"></script>
+<script src="map-data.js?v=15"></script>
 <script>
 /* Tévés (házigazda) oldal: ezt nyitjuk meg az iPaden, és tükrözzük a tévére.
    A játékállás az iPad böngészőjében van elmentve, a telefonok csak szavaznak. */
@@ -129,7 +139,7 @@ function mapBlock(fresh){
 }
 function render(){
   const qs=QS();
-  document.getElementById('top').innerHTML=`<div class="logo">Gábor <span>40</span></div>`+
+  document.getElementById('top').innerHTML=`<div class="logo">G<span>40</span> <small>Szülinapp</small></div>`+
     [['home','Kezdőlap'],['play','Játék'],['scores','Állás'],['map','Térkép'],['content','Tartalom']].map(([k,t])=>`<button data-act="nav" data-v="${k}" class="${S.screen===k?'on':''}">${t}</button>`).join('')+
     `<span class="net ${net.status==='ok'?'ok':net.status==='bad'?'bad':''}">${net.status==='ok'?connected().length+' telefon csatlakozva':net.status==='bad'?'nincs kapcsolat':'kapcsolódás…'}</span>`;
   const app=document.getElementById('app');
@@ -150,7 +160,7 @@ function render(){
 function home(qs){
   const started=S.idx>0||Object.keys(S.results).length>0;
   return `<div class="grid2"><div class="panel">
-    <div class="marquee"><div class="lockup"><span class="nm">Gábor</span><span class="n40">40</span></div>
+    <div class="marquee"><div class="lockup"><span class="nm">G</span><span class="n40">40</span><span class="app">Szülin<i>app</i></span></div>
       <p class="tag">Négy évtized, egy este, tíz játékos. 2026. december 18.</p></div>
     <h2 style="font-size:clamp(30px,3.4vw,44px);margin:0 0 14px">Szavazzatok a telefonotokon</h2>
     ${net.status==='bad'?`<p class="badge warn" style="display:block;margin:0 0 12px">${esc(net.msg)}</p>`:''}
@@ -539,7 +549,7 @@ function sfx(kind){
   }catch(e){}
 }
 function end(){
-  return `<div class="finale"><div class="lockup"><span class="nm">Gábor</span><span class="n40">40</span></div><h1>Boldog születésnapot!</h1></div>
+  return `<div class="finale"><div class="lockup"><span class="nm">G</span><span class="n40">40</span><span class="app">Szülin<i>app</i></span></div><h1>Boldog születésnapot!</h1></div>
     <div class="grid2"><div class="panel"><h2 style="font-size:40px;margin:0 0 16px">Végeredmény</h2>${lbBlock()}
     <div class="row" style="margin-top:20px"><button class="btn soft" data-act="prev">Vissza az utolsó kérdéshez</button><button class="btn line" data-act="reset">Új játék</button></div></div>
     <div class="panel" style="box-shadow:8px 8px 0 var(--sun)"><h2 style="font-size:40px;margin:0 0 14px">${mapTitle()}</h2>${mapBlock()}</div></div>`;

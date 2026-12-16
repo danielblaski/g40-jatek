@@ -93,11 +93,22 @@ button:focus-visible,textarea:focus-visible{outline:4px solid var(--sun);outline
 .l{flex:none;display:grid;place-items:center;color:#fff;font-family:var(--display);font-style:italic;font-weight:800}
 .l.o0{background:var(--a)} .l.o1{background:var(--b)} .l.o2{background:var(--c);color:var(--ink)} .l.o3{background:var(--d)}
 
-/* a címlogó: „Gábor” sárgán, a „40” naplemente-csíkosan */
+/* a címlogó: „G” sárgán, a „40” naplemente-csíkosan, mellette a „Szülinapp” (az „app” neonkék körvonalas) */
 .lockup{display:flex;align-items:baseline;gap:.18em;font-family:var(--display);font-style:italic;font-weight:800;line-height:.82;text-transform:uppercase;font-size:clamp(64px,11vw,150px);margin:0}
 .lockup .nm{color:var(--sun);filter:drop-shadow(.045em .045em 0 var(--hot))}
 .lockup .n40{font-size:1.5em;background:repeating-linear-gradient(180deg,transparent 0 .085em,var(--deep) .085em .115em),var(--sunset);-webkit-background-clip:text;background-clip:text;color:transparent;padding-right:.08em;filter:drop-shadow(.03em .03em 0 #fff)}
 .lockup.sm{font-size:54px}
+.lockup .nm{font-size:1.5em}
+.lockup .n40{margin-left:-.06em}
+.lockup .app{align-self:center;margin-left:.25em;font-size:.42em;line-height:1;color:var(--sun);filter:drop-shadow(.05em .05em 0 var(--hot))}
+.lockup .app i{font-style:inherit;color:transparent;-webkit-text-stroke:.045em #3fd0ff;filter:drop-shadow(0 0 .12em rgba(63,208,255,.7))}
+.top .logo small{font-size:.62em;color:var(--sun)}
+/* kezdőképernyő a tévés oldal megnyitásakor */
+.splash{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;background:#16123a;cursor:pointer;transition:opacity .45s ease}
+.splash img{width:100vw;height:100vh;object-fit:contain;display:block}
+.splash .hint{position:absolute;left:0;right:0;bottom:3.5vh;margin:0;text-align:center;font-family:var(--display);font-weight:700;font-size:clamp(20px,2.4vw,34px);color:var(--cream);width:max-content;margin:0 auto;padding:.25em .9em;border-radius:99px;background:rgba(14,10,51,.72);animation:splashPulse 1.6s ease-in-out infinite}
+.splash.out{opacity:0;pointer-events:none}
+@keyframes splashPulse{0%,100%{opacity:.45}50%{opacity:1}}
 .marquee{background:var(--deep);border-radius:14px;padding:26px 26px 22px;margin:-6px -6px 20px;color:var(--cream);overflow:hidden}
 .marquee .tag{font-family:var(--display);font-weight:700;font-size:clamp(20px,2.2vw,28px);margin:14px 0 0;color:var(--cream)}
 

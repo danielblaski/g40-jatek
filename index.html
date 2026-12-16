@@ -6,13 +6,13 @@
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#14213d">
 <link rel="icon" href="data:,">
-<title>G40 – a te kártyád</title>
-<link rel="stylesheet" href="style.css?v=14">
+<title>G40 Szülinapp – a te kártyád</title>
+<link rel="stylesheet" href="style.css?v=15">
 </head>
 <body class="phone">
 <div class="pw" id="app"></div>
-<script src="vendor/peerjs.min.js?v=14"></script>
-<script src="common.js?v=14"></script>
+<script src="vendor/peerjs.min.js?v=15"></script>
+<script src="common.js?v=15"></script>
 <script>
 /* Telefonos oldal: mindenkinek a saját A–D választója. A kérdés szövege és a válaszok a tévés oldaltól jönnek. */
 const {PLAYERS,esc}=G40, L=G40.LETTERS;
@@ -54,7 +54,7 @@ function render(){
   const app=document.getElementById('app');
   if(!room){app.innerHTML=`<div class="big">Hiányzik a játékkód</div><p>Olvasd be újra a tévén látható QR-kódot.</p>`;return;}
   if(!pid){
-    app.innerHTML=bar()+`<div class="lockup sm"><span class="nm">Gábor</span><span class="n40">40</span></div><div class="big">Ki vagy te?</div><p style="margin:0;opacity:.85">Érintsd meg a saját nevedet.</p>
+    app.innerHTML=bar()+`<div class="lockup sm"><span class="nm">G</span><span class="n40">40</span><span class="app">Szülin<i>app</i></span></div><div class="big">Ki vagy te?</div><p style="margin:0;opacity:.85">Érintsd meg a saját nevedet.</p>
       <div class="names">${PLAYERS.map(p=>`<button data-act="pick" data-v="${p.id}">${esc(p.name)}</button>`).join('')}</div>`;
     return;
   }
@@ -65,7 +65,7 @@ function render(){
   else if(st.phase==='close')h+=`<p class="eyebrow">Korszak vége: ${esc(st.ch)}</p><div class="big">${st.mine?'Te vagy a korszak bajnoka!':'Nézd a tévét!'}</div>`+
     (st.champ&&st.champ.length?`<div class="pnote">A korszak bajnoka: <b>${st.champ.map(esc).join(', ')}</b><br>${esc(st.title)}</div>`:`<div class="pnote">${esc(st.title||'')}</div>`);
   else if(st.phase==='moment')h+=`<p class="eyebrow">Váratlan</p><div class="big">Gábor-pillanat!</div><div class="pnote">Nézd a tévét.</div>`;
-  else if(st.phase==='end')h+=`<div class="lockup sm"><span class="nm">Gábor</span><span class="n40">40</span></div><div class="big">Vége!</div><div class="res neu">Összesen: ${st.score} pont</div>`;
+  else if(st.phase==='end')h+=`<div class="lockup sm"><span class="nm">G</span><span class="n40">40</span><span class="app">Szülin<i>app</i></span></div><div class="big">Vége!</div><div class="res neu">Összesen: ${st.score} pont</div>`;
   else h+=question();
   app.innerHTML=h+foot();
 }
