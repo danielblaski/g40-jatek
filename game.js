@@ -81,7 +81,7 @@
   const visited = (qs, results) => { const out = []; qs.forEach((q) => { if (q.loc && results[q.id] && !out.includes(q.loc)) out.push(q.loc); }); return out; };
 
   /* Képes kérdés: csak kép van, a mesélő élőben kérdez, és ő osztja a pontot. */
-  const ready = (q) => q.kind === 'kihivas' || (q.kind === 'kepes' && !!(q.media && q.media.fid)) || (Array.isArray(q.opts) && q.opts.length === 4 && q.opts.every(Boolean));
+  const ready = (q) => q.kind === 'kihivas' || (q.kind === 'kepes' && !!(q.media && (q.media.fid || q.media.dummy))) || (Array.isArray(q.opts) && q.opts.length === 4 && q.opts.every(Boolean));
 
   /* Ki tippel, ki a „titkos választó”, ki a mesélő. */
   function roles(q, off) {
@@ -330,6 +330,37 @@
     return PLAYERS.filter((p) => (res.right || []).includes(p.id)).map((p) => ({ id: p.id, n: streak(p.id, qs, results, off, idx) })).filter((x) => x.n >= 3);
   }
 
+  /* ---------- próbajáték ----------
+     A valódi kérdéssor szerkezete (sorrend, korszak, típus, mesélő, helyszín, média fajtája, ünnepi pillanatok) megmarad,
+     a tartalom viszont álszöveg: így a játékmenet kipróbálható anélkül, hogy bárki látná a kérdéseket és a válaszokat. */
+  const KIND_NAME = { abcd: 'A–D kérdés', gabor: 'mit választana Gábor', kepes: 'képes kérdés', kihivas: 'kihívás' };
+  const MEDIA_NAME = { foto: 'fotóval', video: 'videóval', zene: 'zenével', link: 'linkkel' };
+  /* Kiszámítható, de a valóditól független helyes betű, hogy a betű helye se áruljon el semmit. */
+  const hash = (s) => { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
+  function dummy(all) {
+    const list = all || [], order = playable(list);
+    let mi = 0;
+    return list.map((q) => {
+      const d = { id: 't-' + q.id, author: q.author, kind: q.kind, cat: q.cat, kor: q.kor, test: true };
+      if (q.loc) d.loc = q.loc;
+      if (q.kind === 'kihivas') d.to = q.to;
+      if (q.media) {
+        d.media = { t: q.media.t, dummy: true };
+        if (q.media.mask) d.media.mask = '1';
+      }
+      const k = korName(q.kor) || 'ráadás', med = q.media ? ' ' + (MEDIA_NAME[q.media.t] || 'médiával') : '';
+      if (q.kind === 'zaro') { d.text = ''; return d; }
+      if (q.kind === 'pillanat') { if (!moments([q]).length) { d.text = ''; return d; } mi++; d.text = 'Gábor-pillanat helye (' + mi + '.): egy fotó és egy mondás'; return d; }
+      const n = order.indexOf(q) + 1;
+      d.text = (n ? n + '. feladat' : 'Feladat') + ' · ' + k + ' · ' + (KIND_NAME[q.kind] || 'kérdés') + med;
+      if (q.opts) d.opts = ['A válasz', 'B válasz', 'C válasz', 'D válasz'];
+      if (q.kind === 'abcd' && q.correct != null) d.correct = hash(q.id) % 4;
+      if (q.story) d.story = 'Itt jönne a sztori, ha élesben játszanánk.';
+      if (q.kind === 'kepes' && !q.media) d.media = { t: 'foto', dummy: true };
+      return d;
+    });
+  }
+
   /* Általános mintakérdések, hogy a rendszer a tábla nélkül is kipróbálható legyen (nincs bennük személyes adat). */
   const SAMPLE = [
     { id: 's1', author: 'Dani', kind: 'abcd', cat: 'találós', kor: 'baba', text: 'Melyik bolygó a Naprendszer legnagyobbja?', opts: ['Szaturnusz', 'Jupiter', 'Neptunusz', 'Föld'], correct: 1, story: 'Minta kérdés.', sample: true },
@@ -339,6 +370,6 @@
     { id: 's5', author: 'Ági', kind: 'kihivas', cat: 'találós', kor: 'apuka', text: 'Mutasd be 30 másodpercben a kedvenc filmkarakteredet!', to: 'Dani', sample: true },
   ];
 
-  const api = { korName, closeLine, closeOf, moments, champions, champTitle, streak, experts, setLocs, PROJ, pin, LOC_BASE, driveId, ytInfo, spInfo, parseClip, clipText, clipStr, withClip, mmss, LOCS, locByName, visited, CHAPTERS, PLAYERS, norm, playerByName, ready, roles, performers, correctOf, autoRight, pointsFor, scoreboard, importRows, importTable, parseTSV, playable, SAMPLE };
+  const api = { dummy, korName, closeLine, closeOf, moments, champions, champTitle, streak, experts, setLocs, PROJ, pin, LOC_BASE, driveId, ytInfo, spInfo, parseClip, clipText, clipStr, withClip, mmss, LOCS, locByName, visited, CHAPTERS, PLAYERS, norm, playerByName, ready, roles, performers, correctOf, autoRight, pointsFor, scoreboard, importRows, importTable, parseTSV, playable, SAMPLE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.GAME = api;
 })(typeof window !== 'undefined' ? window : globalThis);
