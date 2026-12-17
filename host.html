@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:,">
 <title>G40 Szülinapp – tévés képernyő</title>
-<link rel="stylesheet" href="style.css?v=16">
+<link rel="stylesheet" href="style.css?v=17">
 <link rel="stylesheet" href="mask.css?v=15">
 </head>
 <body>
@@ -38,13 +38,23 @@ let S;
 try{S=JSON.parse(localStorage.getItem(KEY)||'null');}catch(e){S=null;}
 S=Object.assign({screen:'home',idx:0,phase:'chapter',votes:{},results:{},off:{},custom:null,room:rand()},S||{});
 if(S.locs)GM.setLocs(S.locs);
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
+function save(){if(PVON)return;try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
+/* Előnézet a Tartalom fülről: egyetlen feladat úgy, ahogy játék közben a tévén látszik.
+   Saját, ideiglenes állása van (PV.st); amíg fut, a valódi játék állása félre van téve, és nem mentődik felül.
+   A telefonok közben a várakozó képernyőt látják, szavazni nem tudnak. */
+let PV=null,PVON=false;
+const PVK=['idx','phase','results','votes','moment','closeKor'];
+function pvRun(fn){
+  if(!PV||PVON)return fn();
+  const real={};PVK.forEach(k=>{real[k]=S[k];S[k]=PV.st[k];});PVON=true;
+  try{return fn();}finally{PVK.forEach(k=>{if(PV)PV.st[k]=S[k];S[k]=real[k];});PVON=false;}
+}
 save();
 
 /* Próbajátékban (S.test) a valódi kérdéssor álszöveges másolatával megy a játék. */
 let DUMMY=null,DUMMYOF=undefined;
 const SRC=()=>{const real=S.custom||GM.SAMPLE;if(!S.test)return real;if(DUMMYOF!==real){DUMMYOF=real;DUMMY=GM.dummy(real);}return DUMMY;};
-const QS=()=>GM.playable(SRC());
+const QS=()=>PVON?[PV.q]:GM.playable(SRC());
 const PROG=['idx','phase','results','votes','mshown','mlast','closeKor','moment'];
 const freshProg=()=>({idx:0,phase:'chapter',results:{},votes:{},mshown:[],mlast:null,closeKor:null,moment:null});
 /* Próbajáték be/ki: a valódi játék állása félre kerül, kilépéskor visszajön. */
@@ -118,7 +128,7 @@ function stateFor(pid){
   if(res){out.correct=res.correct;out.ok=(res.right||[]).includes(pid);out.delta=GM.pointsFor(pid,q,res,S.off);out.story=q.story||'';if(q.loc)out.place=locOf(q.loc).name;const ex=GM.experts(qs,S.results,S.off,S.idx).find(x=>x.id===pid);if(ex)out.streak=ex.n;}
   return out;
 }
-function push(){connected().forEach(pid=>H.send(keyOf[pid],stateFor(pid)));}
+function push(){if(PVON){setTimeout(push,0);return;}connected().forEach(pid=>H.send(keyOf[pid],stateFor(pid)));}
 
 /* ---------- megjelenítés ---------- */
 const phoneURL=()=>{const u=new URL('index.html',location.href);u.search='';u.searchParams.set('r',S.room);if(MOCK)u.searchParams.set('mock','1');return u.href;};
@@ -151,15 +161,22 @@ function mapBlock(fresh){
     <div class="places">${vis.length?vis.map((id,i)=>`<span style="background:${MCOL[i%MCOL.length]}">${esc(locOf(id).name)}</span>`).join(''):'<span class="none">Még egy helyszín sincs kiszínezve</span>'}</div>`;
 }
 function render(){
+  if(PV&&!PVON)return pvRun(render);
   const qs=QS();
   document.getElementById('top').innerHTML=`<div class="logo">G<span>40</span> <small>Szülinapp</small></div>`+
-    [['home','Kezdőlap'],['play','Játék'],['scores','Állás'],['map','Térkép'],['content','Tartalom']].map(([k,t])=>`<button data-act="nav" data-v="${k}" class="${S.screen===k?'on':''}">${t}</button>`).join('')+
-    (S.test?`<span class="testflag">Próbajáték</span>`:'')+`<span class="net ${net.status==='ok'?'ok':net.status==='bad'?'bad':''}">${net.status==='ok'?connected().length+' telefon csatlakozva':net.status==='bad'?'nincs kapcsolat':'kapcsolódás…'}</span>`;
+    [['home','Kezdőlap'],['play','Játék'],['scores','Állás'],['map','Térkép'],['content','Tartalom']].map(([k,t])=>`<button data-act="nav" data-v="${k}" class="${(PV?'content':S.screen)===k?'on':''}">${t}</button>`).join('')+
+    (PV?`<span class="testflag pvflag">Előnézet</span>`:'')+(S.test?`<span class="testflag">Próbajáték</span>`:'')+`<span class="net ${net.status==='ok'?'ok':net.status==='bad'?'bad':''}">${net.status==='ok'?connected().length+' telefon csatlakozva':net.status==='bad'?'nincs kapcsolat':'kapcsolódás…'}</span>`;
   const app=document.getElementById('app');
-  if(S.screen==='home')app.innerHTML=home(qs);
+  if(PV)pvShow(app,qs);
+  else if(S.screen==='home')app.innerHTML=home(qs);
   else if(S.screen==='scores')app.innerHTML=`<div class="panel"><h2 style="font-size:48px;margin:0 0 18px">Ki hol tart</h2>${lbBlock()}</div>`;
   else if(S.screen==='map')app.innerHTML=`<div class="panel"><h2 style="font-size:48px;margin:0 0 6px">${mapTitle()}</h2><p class="muted" style="margin:0 0 16px">A térkép sötéten indul. Egy helyszín akkor kap színt, amikor a hozzá tartozó kérdést megválaszoltátok.</p>${mapBlock()}</div>`;
-  else if(S.screen==='content')app.innerHTML=content(qs);
+  else if(S.screen==='content'){
+    /* Ha a lista újraépül (például csatlakozik egy telefon), a keresőmező megtartja a fókuszt és a kurzort. */
+    const fe=document.activeElement,fk=fe&&fe.dataset&&fe.dataset.tf,sel=fk&&fe.selectionStart!=null?[fe.selectionStart,fe.selectionEnd]:null;
+    app.innerHTML=content(qs);
+    if(fk){const n=app.querySelector('[data-tf="'+fk+'"]');if(n){n.focus();if(sel)try{n.setSelectionRange(sel[0],sel[1]);}catch(e){}}}
+  }
   else if(S.phase==='close'||S.phase==='moment'){
     /* Az ünnepi képernyőt nem építjük újra (például ha közben csatlakozik egy telefon), hogy az animáció ne induljon elölről. */
     const key=S.phase==='close'?'close-'+S.closeKor:'m-'+S.moment;
@@ -434,7 +451,7 @@ function setApp(app,html){
 }
 function head(q,qs){
   const ch=GM.CHAPTERS.indexOf(q.kor);
-  return `<div class="row" style="justify-content:space-between"><div class="row"><span class="eyebrow">${ch>=0?(ch+1)+'. fejezet: '+esc(GM.korName(q.kor)):'Ráadás'}</span><span class="badge">${esc(q.cat||'kérdés')}</span>${q.sample?'<span class="badge" style="background:#e6defa;color:#4a2f96">minta</span>':''}${q.test?'<span class="badge testb">próba</span>':''}</div><span class="muted">${S.idx+1} / ${qs.length}</span></div>`;
+  return `<div class="row" style="justify-content:space-between"><div class="row"><span class="eyebrow">${ch>=0?(ch+1)+'. fejezet: '+esc(GM.korName(q.kor)):'Ráadás'}</span><span class="badge">${esc(q.cat||'kérdés')}</span>${q.sample?'<span class="badge" style="background:#e6defa;color:#4a2f96">minta</span>':''}${q.test?'<span class="badge testb">próba</span>':''}</div><span class="muted">${PVON?'előnézet':(S.idx+1)+' / '+qs.length}</span></div>`;
 }
 function play(qs){
   const q=qs[S.idx],res=S.results[q.id],r=GM.roles(q,S.off),a=r.teller;
@@ -575,9 +592,8 @@ function content(qs){
   return `<div class="panel"><h2 style="font-size:40px;margin:0 0 6px">${all.length} feladat, ebből ${qs.length} játszható</h2>
     <div class="testbox row" style="justify-content:space-between"><span>${S.test?'<b>Próbajáték fut.</b> A lista is álszöveget mutat, hogy a valódi kérdések véletlenül se kerüljenek a tévére. Kilépés után újra a valódi tartalom látszik.':'<b>Próbajáték:</b> ugyanez a kérdéssor álszöveggel, fotók nélkül, hogy egy kis csapat végigpróbálhassa a játékmenetet.'}</span><span class="row">${S.test?'<button class="btn" data-act="testgo">Próbajáték folytatása</button>':'<button class="btn" data-act="testgo">Próbajáték indítása</button>'}${S.test?'<button class="btn line" data-act="testoff">Kilépés</button>':''}</span></div>
     <p class="muted" style="margin:0 0 14px">${S.custom?'A táblázatból betöltött tartalom, csak ezen az iPaden van elmentve.':'Mintakérdések. A saját kérdések nem kerülnek fel az internetre, csak ide kell beilleszteni őket.'}</p>
-    <div class="scroll"><table><thead><tr><th>#</th><th>Feladat</th><th>Típus</th><th>Mesélő</th><th>Korszak</th><th>Helyszín</th><th>Média</th><th>Állapot</th></tr></thead><tbody>
-    ${all.map((q,i)=>`<tr><td>${i+1}</td><td>${esc(q.text)}</td><td>${esc(q.cat||'')}</td><td>${esc(q.author||'')}</td><td>${esc(q.kor||'')}</td><td>${q.loc?esc(locOf(q.loc).name):q.locUnknown?'<span class="badge warn">nem ismerem: '+esc(q.locUnknown)+'</span>':''}</td><td>${mediaCell(q)}</td><td>${q.test?(q.kind==='zaro'?'<span class="badge testb">korszakzáró helye</span>':q.kind==='pillanat'?(q.text?'<span class="badge testb">Gábor-pillanat helye</span>':''):GM.ready(q)?'<span class="badge testb">próbakérdés</span>':'<span class="badge warn">nem játszható</span>'):q.kind==='zaro'?(q.media&&q.media.fid&&q.kor?(GM.closeOf(all,q.kor)===q?'<span class="badge" style="background:#ffe9a8">korszakzáró fotó</span>':'<span class="badge warn">ehhez a korszakhoz már van korszakzáró</span>'):'<span class="badge warn">hiányzik '+(q.kor?'a fotó':'a korszak')+'</span>'):q.kind==='pillanat'?'<span class="badge" style="background:#ffe9a8">Gábor-pillanat</span>':GM.ready(q)?'<span class="badge" style="background:#cdeedd">játszható</span>':'<span class="badge warn">'+(q.kind==='kepes'?'hiányzik a kép':'hiányzik a négy válasz')+'</span>'}</td></tr>`).join('')}
-    </tbody></table></div></div>
+    ${tfBar(all)}
+    <div class="scroll"><table class="qtable"><thead><tr>${TCOLS.map(([k,t])=>`<th><button class="thsort${tf().sort===k?' on':''}" data-act="tfsort" data-v="${k}">${t}${tf().sort===k?(tf().dir>0?' ▲':' ▼'):''}</button></th>`).join('')}<th>Előnézet</th></tr></thead><tbody id="qbody">${tfBody(all)}</tbody></table></div></div>
     <div class="panel" style="margin-top:20px"><div class="row" style="justify-content:space-between"><h3 style="font-size:30px;margin:0">${GM.LOCS.length} helyszín</h3><button class="btn" data-act="ledit" data-v="">Új helyszín</button></div>
     <p class="muted" style="margin:6px 0 12px">Érints meg egy helyszínt az átnevezéshez vagy a térképen való áthelyezéshez. A lista a táblázat Helyszínek lapján él, a kérdésgyűjtő is ebből kínálja a helyszíneket. Átnevezéskor a kérdések is átíródnak.</p>
     <div class="lgrid">${GM.LOCS.slice().sort((a,b)=>a.name.localeCompare(b.name,'hu')).map(l=>{const n=all.filter(q=>q.loc===l.id).length;return `<button class="lchip${n?' used':''}" data-act="ledit" data-v="${esc(l.id)}">${esc(l.name)}<small>${n?n+' kérdés':'nincs kérdés'}${l.lat==null?' · nincs a térképen':''}</small></button>`;}).join('')}</div></div>
@@ -592,6 +608,134 @@ function content(qs){
     <p class="muted">Jelöld ki a Feladatok lap sorait a fejléccel együtt, másold ki, és illeszd be ide. Felismert oszlopok: Feladat rövid leírása, Feladat típusa, Ötletgazda, Kinek szól a kérdés, Korszak, Helyszín, Média, és a négy válaszhoz: A, B, C, D, Helyes (betű), Sztori, Link. Azok a kérdések játszhatók, amelyeknél mind a négy válasz ki van töltve.</p>
     <textarea id="paste" placeholder="Ide illeszd be a táblázat sorait"></textarea>
     <div class="row" style="margin-top:10px"><button class="btn" data-act="import">Beolvasás</button>${S.custom?'<button class="btn line" data-act="sample">Vissza a mintához</button>':''}</div></div>`;
+}
+/* ---------- Tartalom: szűrhető, rendezhető feladatlista ---------- */
+const KINDS=[['abcd','A–D kérdés'],['gabor','Mit választana Gábor'],['kepes','Képes kérdés'],['kihivas','Kihívás'],['zaro','Korszakzáró fotó'],['pillanat','Gábor-pillanat']];
+const STATS=[['ok','Játszható'],['bad','Nem játszható'],['fest','Ünnepi (korszakzáró, Gábor-pillanat)']];
+const TCOLS=[['n','#'],['text','Feladat'],['cat','Típus'],['author','Mesélő'],['kor','Korszak'],['loc','Helyszín'],['media','Média'],['st','Állapot']];
+const TF0={q:'',kind:'',author:'',kor:'',loc:'',media:'',st:'',sort:'n',dir:1};
+const tf=()=>S.tf||(S.tf={...TF0});
+/* Egy sor állapota: [kulcs a szűrőhöz, címke a táblázatba]. */
+function statusOf(q,all){
+  const B=(c,t)=>`<span class="badge${c==='warn'?' warn':c==='test'?' testb':''}"${c&&c[0]==='#'?` style="background:${c}"`:''}>${t}</span>`;
+  if(q.test){
+    if(q.kind==='zaro')return ['fest',B('test','korszakzáró helye')];
+    if(q.kind==='pillanat')return ['fest',q.text?B('test','Gábor-pillanat helye'):''];
+    return GM.ready(q)?['ok',B('test','próbakérdés')]:['bad',B('warn','nem játszható')];
+  }
+  if(q.kind==='zaro'){
+    if(!(q.media&&q.media.fid&&q.kor))return ['bad',B('warn','hiányzik '+(q.kor?'a fotó':'a korszak'))];
+    return GM.closeOf(all,q.kor)===q?['fest',B('#ffe9a8','korszakzáró fotó')]:['bad',B('warn','ehhez a korszakhoz már van korszakzáró')];
+  }
+  if(q.kind==='pillanat')return GM.moments([q]).length?['fest',B('#ffe9a8','Gábor-pillanat')]:['bad',B('warn','hiányzik a fotó és a mondás')];
+  return GM.ready(q)?['ok',B('#cdeedd','játszható')]:['bad',B('warn',q.kind==='kepes'?'hiányzik a kép':'hiányzik a négy válasz')];
+}
+const mediaKey=q=>{const m=q.media;if(!m)return 'none';return m.t||'link';};
+const locKey=q=>q.loc?'yes':q.locUnknown?'unknown':'none';
+const korRank=k=>{const i=GM.CHAPTERS.indexOf(k);return i<0?99:i;};
+/* A szűrőknek megfelelő sorok, a választott oszlop szerint rendezve. Az eredeti sorszámot is visszaadja. */
+function tfRows(all){
+  const f=tf(),needle=GM.norm(f.q||'');
+  let rows=all.map((q,i)=>({q,n:i+1,st:statusOf(q,all)[0]}));
+  rows=rows.filter(({q,st})=>{
+    if(f.kind&&q.kind!==f.kind)return false;
+    if(f.author&&(q.author||'')!==f.author)return false;
+    if(f.kor&&(f.kor==='-'?q.kor:q.kor!==f.kor))return false;
+    if(f.loc&&locKey(q)!==f.loc)return false;
+    if(f.media&&mediaKey(q)!==f.media)return false;
+    if(f.st&&st!==f.st)return false;
+    if(needle){const hay=GM.norm([q.text,q.cat,q.author,q.story,q.to,q.loc?locOf(q.loc).name:q.locUnknown].concat(q.opts||[]).filter(Boolean).join(' '));if(!hay.includes(needle))return false;}
+    return true;
+  });
+  const key={n:r=>r.n,text:r=>GM.norm(r.q.text||''),cat:r=>GM.norm(r.q.cat||''),author:r=>GM.norm(r.q.author||''),kor:r=>korRank(r.q.kor),
+    loc:r=>r.q.loc?GM.norm(locOf(r.q.loc).name):'~',media:r=>mediaKey(r.q),st:r=>['ok','fest','bad'].indexOf(r.st)}[f.sort]||(r=>r.n);
+  return rows.sort((a,b)=>{const x=key(a),y=key(b);return (x<y?-1:x>y?1:a.n-b.n)*(x===y?1:f.dir);});
+}
+function tfBody(all){
+  const rows=tfRows(all);
+  if(!rows.length)return `<tr><td colspan="${TCOLS.length+1}" class="muted">Nincs a szűrőknek megfelelő feladat.</td></tr>`;
+  return rows.map(({q,n})=>`<tr><td>${n}</td><td>${esc(q.text)}</td><td>${esc(q.cat||'')}</td><td>${esc(q.author||'')}</td><td>${esc(GM.korName(q.kor)||'')}</td><td>${q.loc?esc(locOf(q.loc).name):q.locUnknown?'<span class="badge warn">nem ismerem: '+esc(q.locUnknown)+'</span>':''}</td><td>${mediaCell(q)}</td><td>${statusOf(q,all)[1]}</td><td>${pvOk(q,all)?`<button class="btn soft sm pvbtn" data-act="pvopen" data-v="${esc(q.id)}">▶ Előnézet</button>`:''}</td></tr>`).join('');
+}
+function tfBar(all){
+  const f=tf(),opt=(v,t,cur)=>`<option value="${esc(v)}"${cur===v?' selected':''}>${esc(t)}</option>`;
+  const sel=(k,label,list)=>`<label class="tfl"><span>${label}</span><select class="fld tfs" data-tf="${k}">${opt('','mind',f[k])}${list.map(([v,t])=>opt(v,t,f[k])).join('')}</select></label>`;
+  const authors=[...new Set(all.map(q=>q.author||'').filter(Boolean))].sort((a,b)=>a.localeCompare(b,'hu')).map(a=>[a,a]);
+  const kors=GM.CHAPTERS.filter(k=>all.some(q=>q.kor===k)).map(k=>[k,GM.korName(k)]).concat(all.some(q=>!q.kor)?[['-','nincs megadva']]:[]);
+  const kinds=KINDS.filter(([k])=>all.some(q=>q.kind===k));
+  const medias=[['foto','fotó'],['video','videó'],['zene','zene'],['link','link'],['none','nincs']].filter(([k])=>all.some(q=>mediaKey(q)===k));
+  const on=Object.keys(TF0).some(k=>k!=='sort'&&k!=='dir'&&f[k]);
+  return `<div class="tfbar">
+    <label class="tfl tfq"><span>Keresés</span><input class="fld tfs" data-tf="q" type="search" autocomplete="off" placeholder="szó a feladatból, válaszból, sztoriból" value="${esc(f.q||'')}"></label>
+    ${sel('st','Állapot',STATS)}${sel('kind','Feladattípus',kinds)}${sel('kor','Korszak',kors)}${sel('author','Mesélő',authors)}${sel('media','Média',medias)}${sel('loc','Helyszín',[['yes','van'],['unknown','ismeretlen'],['none','nincs']])}
+    <div class="tfl tfend"><span id="tfcount">${tfCount(all)}</span>${on?'<button class="btn line sm" data-act="tfclear">Szűrők törlése</button>':''}</div></div>`;
+}
+function tfCount(all){const n=tfRows(all).length;return n===all.length?`Mind a ${n} feladat látszik`:`${n} feladat a ${all.length}-ből`;}
+/* Szűrés gépelés közben: csak a táblázat törzse frissül, hogy a mező ne veszítse el a fókuszt. */
+function tfRefresh(full){
+  if(full||!document.getElementById('qbody')){render();return;}
+  const all=SRC();document.getElementById('qbody').innerHTML=tfBody(all);document.getElementById('tfcount').textContent=tfCount(all);
+  const on=Object.keys(TF0).some(k=>k!=='sort'&&k!=='dir'&&tf()[k]),cl=document.querySelector('[data-act="tfclear"]');
+  if(on!==!!cl)render();
+}
+document.addEventListener('input',e=>{const k=e.target&&e.target.dataset&&e.target.dataset.tf;if(!k)return;tf()[k]=e.target.value;save();tfRefresh(false);});
+function contentAct(act,v){
+  if(act==='tfsort'){const f=tf();if(f.sort===v)f.dir=-f.dir;else{f.sort=v;f.dir=1;}save();render();return;}
+  if(act==='tfclear'){S.tf={...TF0,sort:tf().sort,dir:tf().dir};save();render();return;}
+  if(act==='pvopen')pvOpen(v);
+}
+
+/* ---------- előnézet ---------- */
+/* Előnézhető: a játszható feladat, az érvényes korszakzáró fotó és a Gábor-pillanat. */
+function pvOk(q,all){
+  if(q.kind==='zaro')return !!q.kor&&GM.CHAPTERS.includes(q.kor)&&(q.test||GM.closeOf(all,q.kor)===q);
+  if(q.kind==='pillanat')return GM.moments([q]).length>0;
+  return GM.ready(q);
+}
+const pvStart=q=>q.kind==='zaro'?{idx:0,phase:'close',closeKor:q.kor,moment:null,results:{},votes:{}}:q.kind==='pillanat'?{idx:0,phase:'moment',moment:q.id,closeKor:null,results:{},votes:{}}:{idx:0,phase:'q',moment:null,closeKor:null,results:{},votes:{}};
+function pvOpen(id,keepScroll){
+  const all=SRC(),q=all.find(x=>x.id===id);if(!q||!pvOk(q,all))return;
+  if(!PV)PVSCROLL=window.scrollY||0;
+  clearInterval(timer);timer=null;tLeft=0;
+  PV={q,st:pvStart(q)};
+  document.getElementById('app').innerHTML='';
+  render();window.scrollTo&&window.scrollTo(0,0);
+}
+let PVSCROLL=0;
+function pvClose(){
+  PV=null;clearInterval(timer);timer=null;tLeft=0;S.screen='content';
+  document.getElementById('app').innerHTML='';render();
+  window.scrollTo&&window.scrollTo(0,PVSCROLL);
+}
+/* A szűrt lista előnézhető elemei között lehet lépkedni. */
+function pvList(){const all=SRC();return tfRows(all).map(r=>r.q).filter(q=>pvOk(q,all));}
+function pvBar(){
+  const list=pvList(),i=list.findIndex(x=>x.id===PV.q.id),q=PV.q;
+  const canVote=PV.st.phase==='q'&&(q.kind==='abcd'||q.kind==='gabor')&&!PV.st.results[q.id];
+  return `<div class="pvbar"><div><b>Előnézet</b> <span class="muted">${i>=0?(i+1)+' / '+list.length+' a szűrt listából':'nincs benne a szűrt listában'} · a telefonok közben nem látják, és a játék állása nem változik</span></div>
+    <div class="row">${canVote?'<button class="btn soft sm" data-act="pvvotes">Kitalált szavazatok</button>':''}<button class="btn soft sm" data-act="pvagain">Újrakezdés</button>
+    <button class="btn soft sm" data-act="pvstep" data-v="-1"${i<=0?' disabled':''}>‹ Előző</button><button class="btn soft sm" data-act="pvstep" data-v="1"${i<0||i>=list.length-1?' disabled':''}>Következő ›</button>
+    <button class="btn sm" data-act="pvclose">Vissza a listához</button></div></div>`;
+}
+function pvShow(app,qs){
+  if(S.phase==='close'||S.phase==='moment'){
+    const key=(S.phase==='close'?'close-'+S.closeKor:'m-'+S.moment)+'|'+PV.q.id;
+    if(app.dataset.pv!==key||!app.querySelector('.pvbar')){app.dataset.pv=key;app.innerHTML=pvBar()+(S.phase==='close'?closing(qs):moment());mountPoster();}
+    else app.querySelector('.pvbar').outerHTML=pvBar();
+    return;
+  }
+  app.dataset.pv='';
+  setApp(app,pvBar()+play(qs));
+}
+/* Az előnézetben a Tovább és a Vissza nem lép a következő kérdésre, hanem visszavisz a listához. true: elintézve. */
+function pvAct(act,v){
+  if(act==='pvclose'||act==='next'||act==='prev'){pvClose();return true;}
+  if(act==='nav'){PV=null;clearInterval(timer);timer=null;tLeft=0;S.screen=v;save();render();window.scrollTo&&window.scrollTo(0,0);return true;}
+  if(act==='pvagain'){pvOpen(PV.q.id);return true;}
+  if(act==='pvstep'){const list=pvList(),i=list.findIndex(x=>x.id===PV.q.id),n=list[i+(+v)];if(n)pvOpen(n.id);return true;}
+  if(act==='pvvotes'){pvRun(()=>{const q=PV.q,r=GM.roles(q,S.off),vs=S.votes[q.id]=S.votes[q.id]||{};
+    r.tippers.map(p=>p.id).concat(r.secret?[r.secret]:[]).forEach(id=>{if(vs[id]==null)vs[id]=Math.floor(Math.random()*4);});});render();return true;}
+  if(/^(reset|go|teston|testgo|testoff|newroom|sync|import|sample|off)$/.test(act)){PV=null;return false;}
+  return false;
 }
 /* ---------- helyszínek szerkesztése ----------
    A helyszínek a táblázat Helyszínek lapján élnek. Egy helyszín: név, szélesség, hosszúság és az ország, amely színt kap. */
@@ -778,6 +922,11 @@ function startTimer(sec){clearInterval(timer);tLeft=sec;showTimer();timer=setInt
 /* ---------- események ---------- */
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b||b.disabled)return;
+  if(PV&&pvAct(b.dataset.act,b.dataset.v))return;
+  if(/^(pv|tf)/.test(b.dataset.act)){contentAct(b.dataset.act,b.dataset.v);return;}
+  pvRun(()=>onClick(b));
+});
+function onClick(b){
   const act=b.dataset.act,v=b.dataset.v,qs=QS(),q=qs[S.idx];
   let r=q?S.results[q.id]:null;
   if(act==='timer'){startTimer(+v);return;}
@@ -832,7 +981,7 @@ document.addEventListener('click',e=>{
   if(act==='import'){try{const out=GM.importRows(document.getElementById('paste').value);S.custom=out;S.idx=0;S.phase='chapter';S.results={};S.votes={};S.mshown=[];S.mlast=null;if(S.test)S.realProg=null;toast(out.length+' feladat beolvasva, ebből '+GM.playable(out).length+' játszható');}catch(err){toast(err.message);return;}}
   if(act==='sample'){S.custom=null;S.idx=0;S.phase='chapter';S.results={};S.votes={};S.mshown=[];S.mlast=null;if(S.test)S.realProg=null;}
   render();push();
-});
+}
 try{if(navigator.wakeLock)navigator.wakeLock.request('screen').catch(()=>{});}catch(e){}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{});}catch(e){}});
 render();startNet();
