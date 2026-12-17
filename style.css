@@ -360,3 +360,12 @@ body.phone .eyebrow{color:var(--sun)}
 .pvbar .muted{color:var(--ink);opacity:.75}
 .pvbar .btn.sm{margin:0}
 .pvflag{background:var(--hot);color:#fff}
+
+/* Tartalom fül: a sorsolt idővonal áttekintése */
+.tlbox{border:3px solid var(--ink,#111);border-radius:14px;padding:12px 14px;margin:0 0 14px;background:#fffdf5}
+.tlstrip{display:flex;flex-wrap:wrap;gap:3px;align-items:center}
+.tlc{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:6px;font-size:11px;font-weight:700;color:#222}
+.tlc.done{opacity:.35}
+.tlz{font-size:18px;color:#c48a00;margin:0 2px}
+.tll{display:inline-flex;align-items:center;gap:5px;font-size:14px}
+.tll i{width:14px;height:14px;border-radius:4px;display:inline-block}
