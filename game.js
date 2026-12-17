@@ -160,6 +160,7 @@
     return rows;
   }
 
+  const driveIds = (u) => [...new Set((String(u || '').match(/(?:\/d\/|[?&]id=)[\w-]{20,}/g) || []).map((x) => x.replace(/^(\/d\/|[?&]id=)/, '')))];
   const driveId = (u) => { const m = String(u || '').match(/\/d\/([\w-]{20,})/) || String(u || '').match(/[?&]id=([\w-]{20,})/); return m ? m[1] : ''; };
 
   /* Zenelinkek felismerése a beágyazáshoz. */
@@ -250,12 +251,14 @@
       if (kind === 'abcd' && okL && ok >= 0) q.correct = ok;
       if (kind === 'kihivas') q.to = g(r, c.to);
       /* Média: a feltöltött fájl Drive-azonosítója (fid) és/vagy egy link. t: foto | video | zene | link. */
-      const m = norm(g(r, c.media)), link = g(r, c.link), fn = g(r, c.fname), fid = driveId(g(r, c.file));
+      const m = norm(g(r, c.media)), link = g(r, c.link), fn = g(r, c.fname), fids = driveIds(g(r, c.file)), fid = fids[0] || '';
       const url = /^https?:\/\//.test(link) ? link : '';
       let t = m === 'zene' || m === 'foto' || m === 'video' ? m : '';
       if (!t && fid) t = /\.(mp4|mov|m4v|webm)$/i.test(fn) ? 'video' : /\.(mp3|m4a|wav|aac|ogg)$/i.test(fn) ? 'zene' : 'foto';
       if (!t && url) t = 'link';
       if (t) q.media = { t, url, fid };
+      /* Slideshow: ha a Fájl link cellában több Drive-link van (sortöréssel vagy szóközzel elválasztva), a képek egymás után jönnek. */
+      if (q.media && fids.length > 1) q.media.fids = fids;
       /* Zenerészlet: a Részlet oszlopból, vagy ha az üres, a link végéről (#1:05-1:35). */
       if (q.media && url) {
         const cl = parseClip(g(r, c.clip)) || (ytInfo(url) || spInfo(url) || {}).clip;
