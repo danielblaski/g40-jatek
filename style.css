@@ -344,3 +344,19 @@ body.phone .eyebrow{color:var(--sun)}
 .badge.testb{background:var(--sun);color:var(--ink)}
 .media.dummy{display:flex;align-items:center;justify-content:center;min-height:200px;background:repeating-linear-gradient(45deg,#d9d4cc,#d9d4cc 14px,#cfc9c0 14px,#cfc9c0 28px);border-color:#a89f93;color:#5c554c;font-size:24px;text-align:center}
 .media.dummy span{background:rgba(255,255,255,.75);padding:6px 14px;border-radius:10px}
+
+/* ---------- Tartalom: szűrők és előnézet ---------- */
+.tfbar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end;margin:0 0 12px;padding:12px 14px;background:#f6efdd;border:2px solid var(--line);border-radius:14px}
+.tfl{display:flex;flex-direction:column;gap:2px;flex:0 1 170px;min-width:130px}
+.tfl>span{font-family:var(--display);font-size:15px;font-weight:700;color:var(--muted)}
+.tfl.tfq{flex:2 1 260px}
+.tfl .fld{margin:0;font:16px var(--body);padding:8px 10px;border-width:2px}
+.tfl.tfend{flex:1 1 auto;flex-direction:row;align-items:center;justify-content:flex-end;gap:8px;font-weight:700}
+.tfl.tfend .btn.sm{margin:0}
+.thsort{background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;white-space:nowrap}
+.thsort.on{color:var(--ink)}
+.qtable .pvbtn{margin:0;white-space:nowrap}
+.pvbar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;margin:0 0 16px;padding:10px 14px;background:var(--sun);color:var(--ink);border:3px solid var(--ink);border-radius:14px}
+.pvbar .muted{color:var(--ink);opacity:.75}
+.pvbar .btn.sm{margin:0}
+.pvflag{background:var(--hot);color:#fff}
