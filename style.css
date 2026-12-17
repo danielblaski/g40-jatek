@@ -355,12 +355,6 @@ body.phone .eyebrow{color:var(--sun)}
 .tfl.tfend .btn.sm{margin:0}
 .thsort{background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;white-space:nowrap}
 .thsort.on{color:var(--ink)}
-.qtable .pvbtn{margin:0;white-space:nowrap}
-.pvbar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;margin:0 0 16px;padding:10px 14px;background:var(--sun);color:var(--ink);border:3px solid var(--ink);border-radius:14px}
-.pvbar .muted{color:var(--ink);opacity:.75}
-.pvbar .btn.sm{margin:0}
-.pvflag{background:var(--hot);color:#fff}
-
 /* Tartalom fül: a sorsolt idővonal áttekintése */
 .tlbox{border:3px solid var(--ink,#111);border-radius:14px;padding:12px 14px;margin:0 0 14px;background:#fffdf5}
 .tlstrip{display:flex;flex-wrap:wrap;gap:3px;align-items:center}
@@ -369,3 +363,9 @@ body.phone .eyebrow{color:var(--sun)}
 .tlz{font-size:18px;color:#c48a00;margin:0 2px}
 .tll{display:inline-flex;align-items:center;gap:5px;font-size:14px}
 .tll i{width:14px;height:14px;border-radius:4px;display:inline-block}
+
+.qtable .pvbtn{margin:0;white-space:nowrap}
+.pvbar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;margin:0 0 16px;padding:10px 14px;background:var(--sun);color:var(--ink);border:3px solid var(--ink);border-radius:14px}
+.pvbar .muted{color:var(--ink);opacity:.75}
+.pvbar .btn.sm{margin:0}
+.pvflag{background:var(--hot);color:#fff}
