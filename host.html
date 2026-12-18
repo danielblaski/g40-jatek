@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:,">
 <title>G40 Szülinapp – tévés képernyő</title>
-<link rel="stylesheet" href="style.css?v=18">
+<link rel="stylesheet" href="style.css?v=19">
 <link rel="stylesheet" href="mask.css?v=15">
 </head>
 <body>
@@ -41,8 +41,10 @@ if(S.locs)GM.setLocs(S.locs);
 function save(){if(PVON)return;try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
 /* Előnézet a Tartalom fülről: egyetlen feladat úgy, ahogy játék közben a tévén látszik.
    Saját, ideiglenes állása van (PV.st); amíg fut, a valódi játék állása félre van téve, és nem mentődik felül.
-   A telefonok közben a várakozó képernyőt látják, szavazni nem tudnak. */
+   Alapból a csatlakozott telefonok is az előnézett feladatot kapják, és szavazhatnak is rá; a szavazat csak az előnézetbe kerül.
+   Az előnézet sávjában ez kikapcsolható (S.pvPhones===false), akkor a telefonok a várakozó képernyőt látják. */
 let PV=null,PVON=false;
+const pvPhones=()=>!!PV&&S.pvPhones!==false;
 const PVK=['idx','phase','results','votes','moment','closeKor'];
 function pvRun(fn){
   if(!PV||PVON)return fn();
@@ -100,21 +102,22 @@ function onMsg(k,m){
     who[k]=p.id;keyOf[p.id]=k;render();push();return;
   }
   const pid=who[k];if(!pid)return;
+  if(pvPhones()&&!PVON){pvRun(()=>onMsg(k,m));return;}
   if(m.t==='award'){
     /* Képes kérdés: a mesélő a saját telefonján jelöli, ki kap pontot. */
     const q=QS()[S.idx],res=q&&S.results[q.id];
-    if(S.screen==='play'&&q&&q.kind==='kepes'&&res&&roleOf(pid,q)==='teller'&&GM.roles(q,S.off).tippers.some(p=>p.id===m.pid)){
+    if((S.screen==='play'||PVON)&&q&&q.kind==='kepes'&&res&&roleOf(pid,q)==='teller'&&GM.roles(q,S.off).tippers.some(p=>p.id===m.pid)){
       res.right=res.right||[];const i=res.right.indexOf(m.pid);if(i>=0)res.right.splice(i,1);else res.right.push(m.pid);
       save();render();push();
-    }else H.send(k,stateFor(pid));
+    }else reply(k,pid);
     return;
   }
   if(m.t==='vote'){
     const qs=QS(),q=qs[S.idx];
-    const ok=S.screen==='play'&&q&&S.phase==='q'&&!S.results[q.id]&&GM.ready(q)&&q.kind!=='kihivas'&&q.kind!=='kepes'&&Number.isInteger(m.v)&&m.v>=0&&m.v<4;
+    const ok=(S.screen==='play'||PVON)&&q&&S.phase==='q'&&!S.results[q.id]&&GM.ready(q)&&q.kind!=='kihivas'&&q.kind!=='kepes'&&Number.isInteger(m.v)&&m.v>=0&&m.v<4;
     const role=ok&&roleOf(pid,q);
     if(ok&&(role==='tip'||role==='secret')){(S.votes[q.id]=S.votes[q.id]||{})[pid]=m.v;save();render();push();}
-    else H.send(k,stateFor(pid));
+    else reply(k,pid);
   }
 }
 /* Csak a játékmester (Dani) telefonján: hol tart a játék. Az első félidő a feladatok első fele, utána jönnek a korszakzárók. */
@@ -134,7 +137,8 @@ function roleOf(pid,q){
 function stateFor(pid){
   const qs=QS(),q=qs[S.idx],sc=GM.scoreboard(qs,S.results,S.off),base={t:'s',score:sc[pid]||0,off:!!S.off[pid],me:pid};
   if(pid==='dani'&&!PVON)base.prog=progOf(qs);
-  if(S.screen!=='play')return {...base,phase:'lobby'};
+  if(PVON)base.pv=true;
+  if(S.screen!=='play'&&!PVON)return {...base,phase:'lobby'};
   if(S.phase==='close'){const c=GM.champions(qs,S.results,S.off,S.closeKor);return {...base,phase:'close',ch:GM.korName(S.closeKor),champ:c.ids.map(id=>PLAYERS.find(p=>p.id===id).name),title:GM.champTitle(S.closeKor,c.ids),mine:c.ids.includes(pid)};}
   if(S.phase==='moment')return {...base,phase:'moment'};
   if(!q)return {...base,phase:'end'};
@@ -147,7 +151,13 @@ function stateFor(pid){
   if(res){out.correct=res.correct;out.ok=(res.right||[]).includes(pid);out.delta=GM.pointsFor(pid,q,res,S.off);out.story=q.story||'';if(q.loc)out.place=locOf(q.loc).name;const ex=GM.experts(qs,S.results,S.off,S.idx).find(x=>x.id===pid);if(ex)out.streak=ex.n;}
   return out;
 }
-function push(){if(PVON){setTimeout(push,0);return;}connected().forEach(pid=>H.send(keyOf[pid],stateFor(pid)));}
+/* Amit a telefon kap. Előnézetben (ha a telefonok is látják) az előnézett feladat állása megy ki, de a pontszám a valódi játéké marad. */
+function stateOut(pid){
+  if(!pvPhones())return stateFor(pid);
+  const sc=stateFor(pid).score;return pvRun(()=>{const o=stateFor(pid);o.score=sc;return o;});
+}
+const reply=(k,pid)=>{if(PVON)push();else H.send(k,stateOut(pid));};
+function push(){if(PVON){setTimeout(push,0);return;}if(!H)return;connected().forEach(pid=>H.send(keyOf[pid],stateOut(pid)));}
 
 /* ---------- megjelenítés ---------- */
 const phoneURL=()=>{const u=new URL('index.html',location.href);u.search='';u.searchParams.set('r',S.room);if(MOCK)u.searchParams.set('mock','1');return u.href;};
@@ -877,12 +887,12 @@ function pvOpen(id,keepScroll){
   clearInterval(timer);timer=null;tLeft=0;
   PV={q,st:pvStart(q)};
   document.getElementById('app').innerHTML='';
-  render();window.scrollTo&&window.scrollTo(0,0);
+  render();push();window.scrollTo&&window.scrollTo(0,0);
 }
 let PVSCROLL=0;
 function pvClose(){
   PV=null;clearInterval(timer);timer=null;tLeft=0;S.screen='content';
-  document.getElementById('app').innerHTML='';render();
+  document.getElementById('app').innerHTML='';render();push();
   window.scrollTo&&window.scrollTo(0,PVSCROLL);
 }
 /* A szűrt lista előnézhető elemei között lehet lépkedni. */
@@ -890,8 +900,8 @@ function pvList(){const all=SRC();return tfRows(all).map(r=>r.q).filter(q=>pvOk(
 function pvBar(){
   const list=pvList(),i=list.findIndex(x=>x.id===PV.q.id),q=PV.q;
   const canVote=PV.st.phase==='q'&&(q.kind==='abcd'||q.kind==='gabor')&&!PV.st.results[q.id];
-  return `<div class="pvbar"><div><b>Előnézet</b> <span class="muted">${i>=0?(i+1)+' / '+list.length+' a szűrt listából':'nincs benne a szűrt listában'} · a telefonok közben nem látják, és a játék állása nem változik</span></div>
-    <div class="row">${canVote?'<button class="btn soft sm" data-act="pvvotes">Kitalált szavazatok</button>':''}<button class="btn soft sm" data-act="pvagain">Újrakezdés</button>
+  return `<div class="pvbar"><div><b>Előnézet</b> <span class="muted">${i>=0?(i+1)+' / '+list.length+' a szűrt listából':'nincs benne a szűrt listában'} · ${S.pvPhones!==false?'a csatlakozott telefonok is látják, a szavazatuk nem számít bele a játékba':'a telefonok most nem látják'} · a játék állása nem változik</span></div>
+    <div class="row"><button class="btn soft sm" data-act="pvphones">${S.pvPhones!==false?'Telefonokon: be':'Telefonokon: ki'}</button>${canVote?'<button class="btn soft sm" data-act="pvvotes">Kitalált szavazatok</button>':''}<button class="btn soft sm" data-act="pvagain">Újrakezdés</button>
     <button class="btn soft sm" data-act="pvstep" data-v="-1"${i<=0?' disabled':''}>‹ Előző</button><button class="btn soft sm" data-act="pvstep" data-v="1"${i<0||i>=list.length-1?' disabled':''}>Következő ›</button>
     <button class="btn sm" data-act="pvclose">Vissza a listához</button></div></div>`;
 }
@@ -908,11 +918,12 @@ function pvShow(app,qs){
 /* Az előnézetben a Tovább és a Vissza nem lép a következő kérdésre, hanem visszavisz a listához. true: elintézve. */
 function pvAct(act,v){
   if(act==='pvclose'||act==='next'||act==='prev'){pvClose();return true;}
-  if(act==='nav'){PV=null;clearInterval(timer);timer=null;tLeft=0;S.screen=v;save();render();window.scrollTo&&window.scrollTo(0,0);return true;}
+  if(act==='nav'){PV=null;clearInterval(timer);timer=null;tLeft=0;S.screen=v;save();render();push();window.scrollTo&&window.scrollTo(0,0);return true;}
+  if(act==='pvphones'){S.pvPhones=S.pvPhones===false;save();render();push();return true;}
   if(act==='pvagain'){pvOpen(PV.q.id);return true;}
   if(act==='pvstep'){const list=pvList(),i=list.findIndex(x=>x.id===PV.q.id),n=list[i+(+v)];if(n)pvOpen(n.id);return true;}
   if(act==='pvvotes'){pvRun(()=>{const q=PV.q,r=GM.roles(q,S.off),vs=S.votes[q.id]=S.votes[q.id]||{};
-    r.tippers.map(p=>p.id).concat(r.secret?[r.secret]:[]).forEach(id=>{if(vs[id]==null)vs[id]=Math.floor(Math.random()*4);});});render();return true;}
+    r.tippers.map(p=>p.id).concat(r.secret?[r.secret]:[]).forEach(id=>{if(vs[id]==null)vs[id]=Math.floor(Math.random()*4);});});render();push();return true;}
   if(/^(reset|go|teston|testgo|testoff|newroom|sync|import|sample|off)$/.test(act)){PV=null;return false;}
   return false;
 }

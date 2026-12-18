@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#14213d">
 <link rel="icon" href="data:,">
 <title>G40 Szülinapp – a te kártyád</title>
-<link rel="stylesheet" href="style.css?v=15">
+<link rel="stylesheet" href="style.css?v=19">
 </head>
 <body class="phone">
 <div class="pw" id="app"></div>
@@ -73,7 +73,8 @@ function render(){
   }
   if(!st){app.innerHTML=bar()+`<div class="big">Egy pillanat…</div><p style="opacity:.85">Kapcsolódás a tévéhez.</p>`+(Date.now()-t0>12000?`<div class="pnote">${diag()}</div>`:'')+foot();return;}
   let h=bar();
-  if(st.prog&&st.phase!=='lobby')h+=prog(st.prog);
+  if(st.prog&&st.phase!=='lobby'&&!st.pv)h+=prog(st.prog);
+  if(st.pv)h+=`<div class="pvtag"><b>Előnézet</b><span>Csak kipróbálás, a pontjaidba nem számít bele.</span></div>`;
   if(st.phase==='lobby')h+=`<div class="big">Szia, ${esc(nameOf(pid))}!</div><div class="pnote">Csatlakoztál. A játék hamarosan indul, ezt a képernyőt hagyd nyitva.</div>`;
   else if(st.phase==='chapter')h+=`<p class="eyebrow">${st.n}. kérdés jön a ${st.total}-ből</p><div class="big" style="text-transform:uppercase;font-size:72px">${esc(st.ch||'Új fejezet')}</div><div class="pnote">Mindjárt jön a következő kérdés.</div>`;
   else if(st.phase==='close')h+=`<p class="eyebrow">Korszak vége: ${esc(st.ch)}</p><div class="big">${st.mine?'Te vagy a korszak bajnoka!':'Nézd a tévét!'}</div>`+
@@ -86,7 +87,7 @@ function render(){
 /* Képes kérdés: a mesélő élőben kérdez a tévén látható képről, és ő osztja a pontot. */
 function kepes(){
   const reveal=st.phase==='reveal',role=st.role,tn=esc(st.teller||'A mesélő');
-  let h=`<p class="eyebrow">${st.n}. kérdés a ${st.total}-ből</p><div class="ptext">${esc(st.q.text)}</div>`;
+  let h=`${st.pv?'':`<p class="eyebrow">${st.n}. kérdés a ${st.total}-ből</p>`}<div class="ptext">${esc(st.q.text)}</div>`;
   if(role==='teller'){
     if(!reveal)h+=`<div class="pban"><b>Te kérdezel</b><span>Tedd fel a kérdésed a tévén látható képről. Ha megvan a válasz, itt jelölheted meg, ki kap pontot.</span></div>`;
     else h+=`<div class="pban"><b>Ki kap pontot?</b><span>Érintsd meg azok nevét, akik szerinted megérdemlik. Újabb érintéssel visszaveheted.</span></div>
@@ -101,7 +102,7 @@ function kepes(){
 function question(){
   if(st.q.kind==='kepes')return kepes();
   const q=st.q,reveal=st.phase==='reveal',role=st.role;
-  let h=`<p class="eyebrow">${st.n}. kérdés a ${st.total}-ből</p><div class="ptext">${esc(q.text)}</div>`;
+  let h=`${st.pv?'':`<p class="eyebrow">${st.n}. kérdés a ${st.total}-ből</p>`}<div class="ptext">${esc(q.text)}</div>`;
   const can=!reveal&&q.opts&&(role==='tip'||role==='secret');
   if(role==='secret'&&!reveal)h+=`<div class="pnote">${q.kind==='gabor'?'Te választasz titokban, a többiek azt tippelik.':'Te vagy a mesélő: jelöld meg a helyes választ, a többiek ezt tippelik.'}</div>`;
   if(role==='teller'&&!reveal)h+=`<div class="pban"><b>Te vagy a mesélő</b><span>Ebben a körben nem szavazol. A felfedés után te mesélheted el a sztorit.</span></div>`;
