@@ -6,7 +6,7 @@ Közös kvízjáték: a tévén (iPadről tükrözve) fut a közös képernyő, 
 - `index.html` – telefonos választó (a tévén látható QR-kód erre mutat)
 
 A kérdések nincsenek a repóban. A játékmester a Tartalom fülön egy gombbal tölti le őket a kérdésgyűjtő táblázatból (webapp címe és játék token kell hozzá, mindkettő a táblázat Linkek lapján van), vagy kézzel illeszti be. Csak az ő böngészőjében tárolódnak.
-A telefonok és a tévés oldal közvetlenül (WebRTC, PeerJS) kapcsolódnak egymáshoz, saját szerver nincs.
+A telefonok és a tévés oldal közvetlenül (WebRTC, PeerJS) kapcsolódnak egymáshoz, saját szerver nincs. Ha a közvetlen kapcsolat 8 mp alatt nem jön létre (pl. a wifi elszigeteli egymástól az eszközöket), a telefon magától átvált egy tartalék útra: az üzenetek egy nyilvános MQTT szerveren (HiveMQ, ill. EMQX) mennek át. Ezt a telefon megjegyzi, újratöltés után már egyből azon indul. Kézzel is kérhető: a telefonos link végére `&relay=1` (tartalék út) vagy `&relay=0` (újra a közvetlen).
 
 A kérdésekhez feltöltött fotók, videók és hangok privát Drive-fájlok maradnak: a kérdésgyűjtő webapp a játék tokenjével adja ki őket, a tévés oldal pedig az eszköz saját tárolójába (IndexedDB) menti. A YouTube- és Spotify-linkek beágyazva szólnak; zenekitalálós kérdésnél a cím és a kép a felfedésig rejtve marad.
 
