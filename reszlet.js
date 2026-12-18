@@ -9,11 +9,14 @@
   inp.dataset.clip = '1';
 
   const secOf = (t) => {
-    t = String(t || '').trim().replace(',', '.');
-    let m = t.match(/^(\d{1,3}):(\d{1,2}(?:\.\d+)?)$/);
-    if (m) return +m[1] * 60 + +m[2];
-    m = t.match(/^(\d+(?:\.\d+)?)$/);
-    return m ? +m[1] : null;
+    /* Telefonon a számbillentyűzeten nincs kettőspont: 1:05, 1.05, 1,05, 1 05 és 105 is 1:05; egy-két számjegy másodperc. */
+    t = String(t || '').trim();
+    let m = t.match(/^(\d{1,3})\s*[:.,\s]\s*(\d{1,2})$/);
+    if (m) return +m[2] < 60 ? +m[1] * 60 + +m[2] : null;
+    m = t.match(/^(\d{1,2})$/);
+    if (m) return +m[1];
+    m = t.match(/^(\d{1,2})(\d{2})$/);
+    return m && +m[2] < 60 ? +m[1] * 60 + +m[2] : null;
   };
   const mmss = (t) => { t = Math.max(0, Math.round(t)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
   const base = (u) => String(u || '').split('#')[0];
@@ -40,8 +43,8 @@
   box.innerHTML = `<b>Csak egy részlet szóljon?</b> <span class="cmsg">Nem kötelező. Ha üresen hagyod, az egész szám szól.</span>
     <div class="cplayer" hidden></div>
     <div class="crow cnowrow" hidden><span>Lejátszás: <span class="cpos">0:00</span></span><span class="cwarn" hidden>Bejelentkezés nélkül a Spotify csak 30 mp-es előnézetet ad. Jelentkezz be a lejátszóban, vagy írd be kézzel az időket.</span></div>
-    <div class="crow"><label>Kezdet <input type="text" class="cnum" id="clip-s" placeholder="1:05" inputmode="numeric"></label><button type="button" data-now="s" hidden>Most</button>
-    <label>Vége <input type="text" class="cnum" id="clip-e" placeholder="1:35" inputmode="numeric"></label><button type="button" data-now="e" hidden>Most</button>
+    <div class="crow"><label>Kezdet <input type="text" class="cnum" id="clip-s" placeholder="105" inputmode="numeric" pattern="[0-9]*"></label><button type="button" data-now="s" hidden>Most</button>
+    <label>Vége <input type="text" class="cnum" id="clip-e" placeholder="135" inputmode="numeric" pattern="[0-9]*"></label><button type="button" data-now="e" hidden>Most</button>
     <button type="button" class="ctry" hidden>Meghallgatom</button></div>
     <div class="cmsg cerr"></div>`;
   inp.insertAdjacentElement('afterend', box);
@@ -53,7 +56,7 @@
     const a = fs.value.trim(), b = fe.value.trim();
     if (!a && !b) return '';
     const s = a ? secOf(a) : 0, e = b ? secOf(b) : null;
-    if (s == null || (b && e == null)) { err.textContent = 'Az időt így írd: 1:05'; return null; }
+    if (s == null || (b && e == null)) { err.textContent = 'Az időt így írd: 105 vagy 1:05 (= 1 perc 5 mp)'; return null; }
     if (e != null && e <= s) { err.textContent = 'A vége a kezdet után legyen.'; return null; }
     err.textContent = '';
     return mmss(s) + (e != null ? '-' + mmss(e) : '');
@@ -68,6 +71,7 @@
   }
   fs.addEventListener('input', writeLink);
   fe.addEventListener('input', writeLink);
+  [fs, fe].forEach((x) => x.addEventListener('blur', () => { const v = secOf(x.value); if (v != null) x.value = mmss(v); writeLink(); }));
 
   /* Ha a link mező megváltozik (begépelés, vagy egy meglévő kérdés betöltése), a mezőket abból töltjük. */
   let player = null;
@@ -147,7 +151,7 @@
   if (!document.getElementById('opts') || document.querySelector('script[data-zene]')) return;
   const me = document.currentScript && document.currentScript.src;
   const s = document.createElement('script');
-  s.src = (me ? me.replace(/reszlet\.js.*$/, '') : 'https://danielblaski.github.io/g40-jatek/') + 'zene-felvivo.js?v=2';
+  s.src = (me ? me.replace(/reszlet\.js.*$/, '') : 'https://danielblaski.github.io/g40-jatek/') + 'zene-felvivo.js?v=3';
   s.dataset.zene = '1';
   document.body.appendChild(s);
 })();
