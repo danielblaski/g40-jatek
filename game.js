@@ -225,7 +225,8 @@
   function songOf(cell) {
     const t = String(cell || '');
     let m = t.match(/https?:\/\/open\.spotify\.com\/\S+/), url = m ? m[0] : '';
-    if (!url) { const u = t.match(/spotify:(track|album|playlist|episode):([A-Za-z0-9]{10,40})/); if (u) { m = u; url = 'https://open.spotify.com/' + u[1] + '/' + u[2]; } }
+    /* Rövid alak (a kérdésgyűjtő ezt írja, ha a teljes link nem férne a cellába): spotify:track:xyz#1:05-1:35 */
+    if (!url) { const u = t.match(/spotify:(track|album|playlist|episode):([A-Za-z0-9]{10,40})(#\S*)?/); if (u) { m = u; url = 'https://open.spotify.com/' + u[1] + '/' + u[2] + (u[3] || ''); } }
     const sp = url && spInfo(url);
     if (!sp) return null;
     const label = t.replace(m[0], ' ').replace(/^[\s|:;–—-]+|[\s|:;–—-]+$/g, '').replace(/\s+/g, ' ').trim();
