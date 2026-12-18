@@ -147,7 +147,7 @@
   if (!document.getElementById('opts') || document.querySelector('script[data-zene]')) return;
   const me = document.currentScript && document.currentScript.src;
   const s = document.createElement('script');
-  s.src = (me ? me.replace(/reszlet\.js.*$/, '') : 'https://danielblaski.github.io/g40-jatek/') + 'zene-felvivo.js?v=1';
+  s.src = (me ? me.replace(/reszlet\.js.*$/, '') : 'https://danielblaski.github.io/g40-jatek/') + 'zene-felvivo.js?v=2';
   s.dataset.zene = '1';
   document.body.appendChild(s);
 })();
