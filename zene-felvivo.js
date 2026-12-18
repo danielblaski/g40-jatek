@@ -17,11 +17,14 @@
 
   /* ---- link és idő ---- */
   const secOf = (t) => {
-    t = String(t || '').trim().replace(',', '.');
-    let m = t.match(/^(\d{1,3})[:.](\d{1,2})$/);
-    if (m && +m[2] < 60) return +m[1] * 60 + +m[2];
-    m = t.match(/^(\d{1,4})$/);
-    return m ? +m[1] : null;
+    /* Telefonon a számbillentyűzeten nincs kettőspont: 1:05, 1.05, 1,05, 1 05 és 105 is 1:05; egy-két számjegy másodperc (45 = 0:45). */
+    t = String(t || '').trim();
+    let m = t.match(/^(\d{1,3})\s*[:.,\s]\s*(\d{1,2})$/);
+    if (m) return +m[2] < 60 ? +m[1] * 60 + +m[2] : null;
+    m = t.match(/^(\d{1,2})$/);
+    if (m) return +m[1];
+    m = t.match(/^(\d{1,2})(\d{2})$/);
+    return m && +m[2] < 60 ? +m[1] * 60 + +m[2] : null;
   };
   const mmss = (t) => { t = Math.max(0, Math.round(t)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
   const RX_URL = /https?:\/\/open\.spotify\.com\/(?:intl-[\w-]+\/)?(?:embed\/)?(track|episode)\/([A-Za-z0-9]{10,40})[^\s#]*(#\S*)?/;
@@ -75,15 +78,15 @@
   const zbox = document.createElement('div');
   zbox.id = 'zbox';
   zbox.hidden = true;
-  zbox.innerHTML = `<p class="muted" style="margin:0 0 10px">Spotifyban a dal melletti ⋯ › <b>Megosztás</b> › <b>Dal linkjének másolása</b>, aztán illeszd be ide. Megjelenik a lejátszó, így rögtön hallod, jó-e a szám, és soronként kijelölheted a részletet: írd be a kezdetét és a végét, vagy lejátszás közben nyomd meg a „most” gombot. Részlet nélkül a szám elejétől szól. A felirat (előadó – cím) látszik a tévén és a telefonokon.</p>` +
+  zbox.innerHTML = `<p class="muted" style="margin:0 0 10px">Spotifyban a dal melletti ⋯ › <b>Megosztás</b> › <b>Dal linkjének másolása</b>, aztán illeszd be ide. Megjelenik a lejátszó, így rögtön hallod, jó-e a szám, és soronként kijelölheted a részletet: írd be a kezdetét és a végét (telefonon kettőspont nélkül is jó: 105 = 1:05), vagy lejátszás közben nyomd meg a „most” gombot. Részlet nélkül a szám elejétől szól. A felirat (előadó – cím) látszik a tévén és a telefonokon.</p>` +
     [0, 1, 2, 3].map((i) => `<div class="zrow" data-i="${i}">
   <div class="zhead"><span class="l l${i}">${L[i]}</span><input type="text" class="zlab" maxlength="70" placeholder="Előadó – Cím" aria-label="${L[i]} felirat"><button type="button" class="okb" aria-label="${L[i]} a helyes">✓</button></div>
   <div class="zlinkrow"><input type="url" class="zurl" placeholder="https://open.spotify.com/track/…" aria-label="${L[i]} Spotify-link" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="button" class="zpaste" hidden>Beillesztés</button></div>
   <div class="zerr"></div>
   <div class="zplayer" hidden></div>
   <div class="zclip"><b class="zct">Részlet kijelölése</b>
-    <span class="zt"><label>Kezdet<input type="text" class="zs" placeholder="pl. 1:05" inputmode="decimal"></label><button type="button" data-now="s" disabled>most</button></span>
-    <span class="zt"><label>Vége<input type="text" class="ze" placeholder="pl. 1:35" inputmode="decimal"></label><button type="button" data-now="e" disabled>most</button></span>
+    <span class="zt"><label>Kezdet<input type="text" class="zs" placeholder="pl. 105" inputmode="numeric" pattern="[0-9]*"></label><button type="button" data-now="s" disabled>most</button></span>
+    <span class="zt"><label>Vége<input type="text" class="ze" placeholder="pl. 135" inputmode="numeric" pattern="[0-9]*"></label><button type="button" data-now="e" disabled>most</button></span>
     <button type="button" class="ztry">▶ Részlet</button><span class="zpos"></span></div>
   <div class="zwarn" hidden>Bejelentkezés nélkül a Spotify csak 30 mp-es előnézetet játszik le, így a „most” gombok nem a teljes számban mérnek. Jelentkezz be a lejátszóban, vagy írd be kézzel az időket.</div>
 </div>`).join('');
@@ -153,7 +156,7 @@
     const a = q1(i, '.zs').value.trim(), b = q1(i, '.ze').value.trim();
     if (!a && !b) return '';
     const s = a ? secOf(a) : 0, e = b ? secOf(b) : null;
-    if (s == null || (b && e == null)) return { err: 'Az időt így írd: 1:05' };
+    if (s == null || (b && e == null)) return { err: 'Az időt így írd: 105 vagy 1:05 (= 1 perc 5 mp)' };
     if (e != null && e <= s) return { err: 'A részlet vége a kezdet után legyen.' };
     return mmss(s) + (e != null ? '-' + mmss(e) : '');
   }
@@ -192,6 +195,8 @@
     u.addEventListener('blur', () => onLink(i));
     q1(i, '.zs').addEventListener('input', () => check(i));
     q1(i, '.ze').addEventListener('input', () => check(i));
+    /* Kilépéskor perc:mp alakra írjuk át, hogy látsszon, mit értettünk (105 → 1:05). */
+    ['.zs', '.ze'].forEach((k) => q1(i, k).addEventListener('blur', (e) => { const v = secOf(e.target.value); if (v != null) e.target.value = mmss(v); check(i); }));
     q1(i, '.zlab').addEventListener('input', () => { labelAuto[i] = ''; });
     q1(i, '.okb').addEventListener('click', () => { g.cur.ok = L[i]; g.build(); });
     q1(i, '.zpaste').addEventListener('click', () => {
