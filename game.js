@@ -220,6 +220,20 @@
   /* A link a részlettel együtt, a táblázatba másoláshoz. */
   const withClip = (u, c) => String(u || '').split('#')[0] + (c ? '#' + clipStr(c) : '');
 
+  /* Zenés válasz: ha egy A–D cellában Spotify-link van, az a válasz egy szám. A link előtti/utáni szöveg a válasz felirata,
+     a link végén a részlet (…/track/xyz#1:05-1:35). Visszaad: {url, label, clip} vagy null. */
+  function songOf(cell) {
+    const t = String(cell || '');
+    let m = t.match(/https?:\/\/open\.spotify\.com\/\S+/), url = m ? m[0] : '';
+    if (!url) { const u = t.match(/spotify:(track|album|playlist|episode):([A-Za-z0-9]{10,40})/); if (u) { m = u; url = 'https://open.spotify.com/' + u[1] + '/' + u[2]; } }
+    const sp = url && spInfo(url);
+    if (!sp) return null;
+    const label = t.replace(m[0], ' ').replace(/^[\s|:;–—-]+|[\s|:;–—-]+$/g, '').replace(/\s+/g, ' ').trim();
+    const r = { url, label };
+    if (sp.clip) r.clip = sp.clip;
+    return r;
+  }
+
   function importRows(text) { return importTable(parseTSV(text)); }
 
   /* Sorok tömbjéből (fejléc + sorok) olvas: a beillesztett szöveg és az élő táblázat is ide fut be. */
@@ -248,6 +262,9 @@
       const locT = g(r, c.loc), loc = locByName(locT);
       if (loc) q.loc = loc.id; else if (locT) q.locUnknown = locT;
       if (opts.every(Boolean)) q.opts = opts;
+      /* Négy Spotify-szám közül kell választani: mindegyikből részlet szól a tévén. */
+      const songs = opts.map(songOf);
+      if (songs.every(Boolean)) { q.songs = songs; q.opts = songs.map((x) => x.label || 'Zenerészlet'); }
       if (kind === 'abcd' && okL && ok >= 0) q.correct = ok;
       if (kind === 'kihivas') q.to = g(r, c.to);
       /* Média: a feltöltött fájl Drive-azonosítója (fid) és/vagy egy link. t: foto | video | zene | link. */
@@ -424,6 +441,7 @@
       if (q.kind === 'pillanat') { if (!moments([q]).length) { d.text = ''; return d; } mi++; d.text = 'Gábor-pillanat helye (' + mi + '.): egy fotó és egy mondás'; return d; }
       d.text = 'Feladat · ' + k + ' · ' + (KIND_NAME[q.kind] || 'kérdés') + med;
       if (q.opts) d.opts = ['A válasz', 'B válasz', 'C válasz', 'D válasz'];
+      if (q.songs && !q.media) d.media = { t: 'zene', dummy: true };
       if (q.kind === 'abcd' && q.correct != null) d.correct = hash(q.id) % 4;
       if (q.story) d.story = 'Itt jönne a sztori, ha élesben játszanánk.';
       if (q.kind === 'kepes' && !q.media) d.media = { t: 'foto', dummy: true };
@@ -440,6 +458,6 @@
     { id: 's5', author: 'Ági', kind: 'kihivas', cat: 'találós', kor: 'apuka', text: 'Mutasd be 30 másodpercben a kedvenc filmkarakteredet!', to: 'Dani', sample: true },
   ];
 
-  const api = { dummy, timeline, closesAt, closesOf, korName, closeLine, closeOf, moments, champions, champTitle, streak, experts, setLocs, PROJ, pin, LOC_BASE, driveId, ytInfo, spInfo, parseClip, clipText, clipStr, withClip, mmss, LOCS, locByName, visited, CHAPTERS, PLAYERS, norm, playerByName, ready, roles, performers, correctOf, autoRight, pointsFor, scoreboard, importRows, importTable, parseTSV, playable, SAMPLE };
+  const api = { songOf, dummy, timeline, closesAt, closesOf, korName, closeLine, closeOf, moments, champions, champTitle, streak, experts, setLocs, PROJ, pin, LOC_BASE, driveId, ytInfo, spInfo, parseClip, clipText, clipStr, withClip, mmss, LOCS, locByName, visited, CHAPTERS, PLAYERS, norm, playerByName, ready, roles, performers, correctOf, autoRight, pointsFor, scoreboard, importRows, importTable, parseTSV, playable, SAMPLE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.GAME = api;
 })(typeof window !== 'undefined' ? window : globalThis);
