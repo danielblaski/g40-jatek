@@ -12,7 +12,7 @@
 <body class="phone">
 <div class="pw" id="app"></div>
 <script src="vendor/peerjs.min.js?v=15"></script>
-<script src="common.js?v=16"></script>
+<script src="common.js?v=17"></script>
 <script>
 /* Telefonos oldal: mindenkinek a saját A–D választója. A kérdés szövege és a válaszok a tévés oldaltól jönnek. */
 const {PLAYERS,esc}=G40, L=G40.LETTERS;
@@ -28,7 +28,7 @@ function connect(){
   C=G40.client(room,{
     onOpen(){online=true;C.send({t:'hello',pid:pid});render();},
     onClose(why){online=false;if(why)lastErr=why;render();},
-    onStage(x){if(x==='server'){srvOk=true;if(!st)render();}},
+    onStage(x){if(x==='server'){srvOk=true;if(!st)render();}if(x==='relay'){relay=true;lastErr='';if(!st)render();}},
     onMsg(m){
       if(!m||typeof m!=='object')return;
       if(m.t==='who'){players=m.players;if(!pid)render();}
@@ -49,8 +49,9 @@ function vote(v){
   try{navigator.vibrate&&navigator.vibrate(30);}catch(e){}
 }
 /* Hibakereső felirat, ha sokáig nem jön létre a kapcsolat: kiírja, melyik lépésnél akad el. */
-let lastErr='',srvOk=false;const t0=Date.now();setTimeout(()=>{if(!st)render();},12500);
-const diag=()=>lastErr==='peer-unavailable'?'A tévés oldal nem érhető el ezzel a kóddal. Nézd meg, hogy a tévén nyitva van-e a játék (és nincs-e lezárva az iPad), majd olvasd be újra a QR-kódot.'
+let lastErr='',srvOk=false,relay=false;const t0=Date.now();setTimeout(()=>{if(!st)render();},12500);
+const diag=()=>relay?'Tartalék úton kapcsolódom a tévéhez… Ha ez sokáig tart, nézd meg, hogy a tévén nyitva van-e a játék, és van-e a telefonon internet.'
+  :lastErr==='peer-unavailable'?'A tévés oldal nem érhető el ezzel a kóddal. Nézd meg, hogy a tévén nyitva van-e a játék (és nincs-e lezárva az iPad), majd olvasd be újra a QR-kódot.'
   :lastErr==='timeout'?'A tévét megtalálta, de a közvetlen kapcsolat nem jön létre. Próbáld úgy, hogy a telefon ugyanazon a wifin legyen, mint az iPad.'
   :!srvOk?'Nem érem el a kapcsolódási szervert'+(lastErr?' ('+esc(lastErr)+')':'')+'. Lehet, hogy átmenetileg nem működik, vagy a hálózat tiltja.'
   :'Még próbálkozom… ('+esc(lastErr||'várakozás')+')';
