@@ -117,6 +117,12 @@ function onMsg(k,m){
     else H.send(k,stateFor(pid));
   }
 }
+/* Csak a játékmester (Dani) telefonján: hol tart a játék. Az első félidő a feladatok első fele, utána jönnek a korszakzárók. */
+function progOf(qs){
+  const total=qs.length,cur=qs[S.idx],done=Math.min(total,S.idx+(cur&&S.results[cur.id]?1:0)),half=Math.ceil(total/2);
+  const kors=new Set(qs.map(x=>x.kor).filter(k=>GM.CHAPTERS.includes(k))).size,closed=qs.slice(0,done).filter((x,i)=>GM.closesAt(qs,i)).length;
+  return {done,total,half,kors,closed};
+}
 function roleOf(pid,q){
   if(S.off[pid])return 'off';
   const r=GM.roles(q,S.off);
@@ -127,6 +133,7 @@ function roleOf(pid,q){
 }
 function stateFor(pid){
   const qs=QS(),q=qs[S.idx],sc=GM.scoreboard(qs,S.results,S.off),base={t:'s',score:sc[pid]||0,off:!!S.off[pid],me:pid};
+  if(pid==='dani'&&!PVON)base.prog=progOf(qs);
   if(S.screen!=='play')return {...base,phase:'lobby'};
   if(S.phase==='close'){const c=GM.champions(qs,S.results,S.off,S.closeKor);return {...base,phase:'close',ch:GM.korName(S.closeKor),champ:c.ids.map(id=>PLAYERS.find(p=>p.id===id).name),title:GM.champTitle(S.closeKor,c.ids),mine:c.ids.includes(pid)};}
   if(S.phase==='moment')return {...base,phase:'moment'};
