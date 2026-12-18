@@ -57,7 +57,9 @@
 #zbox .zrow.ok{border-color:var(--d,#1f9a6c)}
 #zbox .zclip{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:15px;font-weight:700}
 #zbox .zclip label{white-space:nowrap}
-#zbox .zclip input{width:68px;padding:8px 10px;margin-left:4px}
+#zbox .zct{flex-basis:100%}
+#zbox .zt{display:inline-flex;gap:6px;align-items:center}
+#zbox .zclip input{width:84px;padding:8px 10px;margin-left:4px}
 #zbox .zclip button,#zbox .zpaste{font:inherit;font-size:15px;font-weight:700;padding:7px 12px;border-radius:10px;border:2px solid var(--line,#cdd5e0);background:#f5f7fa;color:var(--ink,#14213d);cursor:pointer}
 #zbox .zclip button:disabled{opacity:.45;cursor:default}
 #zbox .zpos{font-variant-numeric:tabular-nums;color:var(--muted,#56627c)}
@@ -73,14 +75,16 @@
   const zbox = document.createElement('div');
   zbox.id = 'zbox';
   zbox.hidden = true;
-  zbox.innerHTML = `<p class="muted" style="margin:0 0 10px">Spotifyban a dal melletti ⋯ › <b>Megosztás</b> › <b>Dal linkjének másolása</b>, aztán illeszd be ide. A lejátszóban rögtön ellenőrizheted, jó-e a szám. A felirat (előadó – cím) látszik a tévén és a telefonokon.</p>` +
+  zbox.innerHTML = `<p class="muted" style="margin:0 0 10px">Spotifyban a dal melletti ⋯ › <b>Megosztás</b> › <b>Dal linkjének másolása</b>, aztán illeszd be ide. Megjelenik a lejátszó, így rögtön hallod, jó-e a szám, és soronként kijelölheted a részletet: írd be a kezdetét és a végét, vagy lejátszás közben nyomd meg a „most” gombot. Részlet nélkül a szám elejétől szól. A felirat (előadó – cím) látszik a tévén és a telefonokon.</p>` +
     [0, 1, 2, 3].map((i) => `<div class="zrow" data-i="${i}">
   <div class="zhead"><span class="l l${i}">${L[i]}</span><input type="text" class="zlab" maxlength="70" placeholder="Előadó – Cím" aria-label="${L[i]} felirat"><button type="button" class="okb" aria-label="${L[i]} a helyes">✓</button></div>
   <div class="zlinkrow"><input type="url" class="zurl" placeholder="https://open.spotify.com/track/…" aria-label="${L[i]} Spotify-link" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="button" class="zpaste" hidden>Beillesztés</button></div>
   <div class="zerr"></div>
   <div class="zplayer" hidden></div>
-  <div class="zclip" hidden><span>Részlet:</span><label>Kezdet<input type="text" class="zs" placeholder="1:05" inputmode="decimal"></label><label>Vége<input type="text" class="ze" placeholder="1:35" inputmode="decimal"></label>
-    <button type="button" data-now="s" disabled>Kezdet = most</button><button type="button" data-now="e" disabled>Vége = most</button><button type="button" class="ztry">▶ Részlet</button><span class="zpos"></span></div>
+  <div class="zclip"><b class="zct">Részlet kijelölése</b>
+    <span class="zt"><label>Kezdet<input type="text" class="zs" placeholder="pl. 1:05" inputmode="decimal"></label><button type="button" data-now="s" disabled>most</button></span>
+    <span class="zt"><label>Vége<input type="text" class="ze" placeholder="pl. 1:35" inputmode="decimal"></label><button type="button" data-now="e" disabled>most</button></span>
+    <button type="button" class="ztry">▶ Részlet</button><span class="zpos"></span></div>
   <div class="zwarn" hidden>Bejelentkezés nélkül a Spotify csak 30 mp-es előnézetet játszik le, így a „most” gombok nem a teljes számban mérnek. Jelentkezz be a lejátszóban, vagy írd be kézzel az időket.</div>
 </div>`).join('');
   $('opts').insertAdjacentElement('afterend', zbox);
@@ -111,7 +115,7 @@
     const pl = q1(i, '.zplayer');
     pl.textContent = '';
     pl.hidden = !key;
-    q1(i, '.zclip').hidden = !key;
+    q1(i, '.ztry').disabled = !key;
     q1(i, '.zpos').textContent = '';
     nowBtns(i);
     if (!key) return;
@@ -283,6 +287,26 @@
       if (ans) ans.textContent = ['a', 'b', 'c', 'd'].map((k, i) => { const c = cellParse(q[k]); return L[i] + ') ' + (c.label || 'Spotify-szám') + (c.s ? ' (' + c.s + (c.e ? '–' + c.e : '') + ')' : '') + (q.ok === L[i] ? ' ✓' : ''); }).join('   ');
     });
   };
+
+  /* Ha valaki a sima A–D mezőkbe illeszt Spotify-linket, átváltunk zenésre, és a beírtakat átvisszük. */
+  /* Az A–D mezők később jönnek létre (setup), ezért a közös tárolón figyelünk. */
+  {
+    const go = (o) => {
+      if (!o || !/^o[0-3]$/.test(o.id)) return;
+      if (g.cur.type !== 'választós' || !cellParse(o.value)) return;
+      for (let j = 0; j < 4; j++) {
+        const oj = $('o' + j), c = cellParse(oj.value);
+        if (c) { q1(j, '.zlab').value = c.label; q1(j, '.zurl').value = c.link; q1(j, '.zs').value = c.s; q1(j, '.ze').value = c.e; }
+        else if (oj.value.trim() && !q1(j, '.zlab').value) q1(j, '.zlab').value = oj.value.trim().slice(0, 70);
+        oj.value = '';
+        check(j);
+      }
+      g.cur.type = Z; g.build();
+      g.show('Spotify-linket illesztettél be, ezért átváltottam zenés kérdésre: itt soronként a részletet is kijelölheted.', false);
+    };
+    $('opts').addEventListener('input', (e) => go(e.target));
+    $('opts').addEventListener('paste', (e) => setTimeout(() => go(e.target), 0));
+  }
 
   /* Ha a kérdésgyűjtő már betöltött, mire ez a fájl megérkezett: a gombot és a listát most frissítjük. */
   if ($('save') && $('save').onclick === oSubmit) $('save').onclick = g.submit;
