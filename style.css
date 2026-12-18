@@ -369,3 +369,55 @@ body.phone .eyebrow{color:var(--sun)}
 .pvbar .muted{color:var(--ink);opacity:.75}
 .pvbar .btn.sm{margin:0}
 .pvflag{background:var(--hot);color:#fff}
+
+/* ---------- diaszerű feladatnézet (médiás feladatok) ----------
+   A képernyő görgetés nélkül két oszlopra oszlik: balra nagyban a média, jobbra a kérdés és a válaszok,
+   alul vékony sávban a szavazás és a pontozás. */
+main.staged{max-width:none;height:calc(100vh - 62px);height:calc(100dvh - 62px);display:flex;flex-direction:column;padding:4px 20px 14px}
+main.staged>.pvbar{flex:none}
+main.staged>.stage{flex:1 1 auto;min-height:0}
+main.staged>.scorebar{flex:none;margin-top:14px;padding:10px 18px;max-height:42vh;overflow:auto}
+main.staged>.scorebar .chips{margin:8px 0;gap:8px}
+main.staged>.scorebar .chip{font-size:20px;padding:4px 14px;min-width:80px}
+main.staged>.scorebar .timer{font-size:42px}
+.stage{position:relative;display:grid;grid-template-columns:minmax(0,1.9fr) minmax(300px,1fr);gap:22px;min-height:420px}
+.stage>.mslot,.stage>.media{position:relative;margin:0;min-height:0;height:100%;display:block}
+.stage>.media.dummy{display:flex}
+.stage .mfile{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.stage .mfile video{width:100%;height:100%;max-height:none;object-fit:contain;background:#000}
+.stage .mimg{width:100%;height:100%;max-width:none;background:#0e0a33;cursor:zoom-in}
+.stage .mimg img,.stage .maskcv{position:absolute;inset:0;width:100%;height:100%;max-height:none;object-fit:contain}
+.stage .mfile .mctl{background:var(--cream);border:3px solid var(--ink);border-radius:16px;padding:18px 22px}
+.stage .mfile.zoom{position:fixed;inset:0;z-index:20;padding:0}
+.stage .mfile.zoom .mimg{border:0;border-radius:0}
+/* slideshow: a képek egymásra rakva, a soron következő áttűnik */
+.mimg.show img{opacity:0;transition:opacity 1.2s ease}
+.mimg.show img.on{opacity:1}
+.mimg.show{display:block;width:min(100%,900px);aspect-ratio:4/3}
+.stage .mimg.show,.mfile.zoom .mimg.show{width:100%;height:100%;aspect-ratio:auto}
+.mimg.show img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;max-height:none}
+@media (prefers-reduced-motion:reduce){.mimg.show img{transition:none}}
+.stage>.sside{min-height:0;overflow:auto;padding:18px 20px;box-shadow:8px 8px 0 var(--hot)}
+.stage .qtext{font-size:clamp(28px,3vw,50px);margin:6px 0 16px}
+.stage .opts{grid-template-columns:1fr;gap:10px}
+.stage .opt{min-height:54px;font-size:clamp(17px,1.6vw,24px);padding:8px 12px;gap:12px}
+.stage .opt .l{width:42px;height:42px;font-size:28px;flex:none}
+.stage .newplace{grid-template-columns:1fr;padding:10px 14px;margin-top:14px}
+.stage .newplace h2{font-size:clamp(26px,2.6vw,40px)}
+/* sztori: felfedéskor a kép aljára úszik */
+.sover{position:absolute;left:14px;bottom:14px;width:calc((100% - 22px) * 1.9 / 2.9 - 28px);z-index:3;display:grid;gap:8px;pointer-events:none}
+.sover .story{margin:0;box-shadow:6px 6px 0 var(--ink);font-size:clamp(18px,1.7vw,26px)}
+@media (prefers-reduced-motion:no-preference){.sover .story{animation:soverIn .6s ease-out both}}
+@keyframes soverIn{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
+/* zene: a lejátszó csak egy kis jelölés a sarokban, a cím a felfedésig rejtve */
+.stage .mslot.hide .mhint,.stage .mslot.hide .mlabel,.stage .mslot.hide .mclip{display:none}
+.stage .mslot.withfile .yt,.stage .mslot.withfile .sp{position:absolute;right:12px;top:12px;z-index:2}
+.stage .mslot.hide .sp:not(.clip) .mctl,.stage .mslot.withfile .mlabel{display:none}
+.stage .mslot.withfile .sp:not(.clip) .mctl{display:none}
+.stage .mslot.withfile .mctl{background:var(--cream);border:3px solid var(--ink);border-radius:12px;padding:6px 10px}
+.stage .mslot.onlylink{display:grid;place-items:center;background:var(--deep);border:3px solid var(--ink);border-radius:16px}
+.stage .mslot.onlylink .yt,.stage .mslot.onlylink .sp{justify-items:center}
+.stage .mslot.onlylink:not(.hide) .ytwin{width:min(100%,calc((100vh - 330px) * 16 / 9))}
+.stage .mslot.onlylink.hide::before{content:'♪';position:absolute;inset:0;display:grid;place-items:center;font-size:min(34vh,30vw);color:var(--sun);opacity:.85;pointer-events:none}
+.stage .mslot.onlylink.hide .yt,.stage .mslot.onlylink.hide .sp{position:absolute;bottom:18px;left:50%;transform:translateX(-50%)}
+@media (max-width:820px){main.staged{height:auto;display:block}.stage{grid-template-columns:1fr}.stage>.mslot,.stage>.media{height:60vh}.sover{position:static;width:auto;margin-top:12px}}
