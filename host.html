@@ -205,7 +205,7 @@ function render(){
   /* Diaszerű nézet: ha a feladatnak van médiája, a képernyő görgetés nélkül két oszlopra oszlik. */
   app.classList.toggle('staged',!!app.querySelector(':scope>.stage'));
   AV.sweep();
-  mountMedia();mediaLine();autoFetch();
+  mountMedia();SONGS.mark();mediaLine();autoFetch();
   showTimer();
   save();
 }
@@ -287,6 +287,14 @@ function clipOf(q){
   if(o!==undefined)return o?GM.parseClip(o):null;
   return m.clip||null;
 }
+/* Zenés válasz (négy Spotify-szám): az i-edik szám részlete, a Tartalom fülön beállított vagy a táblázatból jövő. */
+const songKey=(q,i)=>clipKey(q)+'#'+i;
+function songClip(q,i){
+  const s=q&&q.songs&&q.songs[i];if(!s)return null;
+  const o=S.clips&&S.clips[songKey(q,i)];
+  if(o!==undefined)return o?GM.parseClip(o):null;
+  return s.clip||null;
+}
 function linkEmbed(m,clip){
   const yt=GM.ytInfo(m.url),sp=GM.spInfo(m.url);
   const ys=clip?Math.floor(clip.s||0):yt&&yt.t,ye=clip&&clip.e!=null?Math.ceil(clip.e):0;
@@ -299,6 +307,7 @@ function linkEmbed(m,clip){
   return `<div class="mctl"><b class="mlabel">${m.t==='zene'?'Zene':'Link'}</b><a class="btn soft" href="${esc(m.url)}" target="_blank" rel="noopener">Megnyitás új lapon</a></div>`;
 }
 function mediaBox(q,revealed){
+  if(q.songs&&!(q.media&&q.media.dummy))return `<div class="mslot songs ${revealed?'rev':''}" data-mkey="${esc(q.id)}"></div>`;
   const m=q.media;if(!m)return '';
   if(m.dummy)return `<div class="media dummy"><span>${{foto:'Itt lesz a fotó',video:'Itt lesz a videó',zene:'Itt szól majd a zene',link:'Itt lesz a link'}[m.t]||'Itt lesz a média'}${m.mask?' (részben letakarva)':''}</span></div>`;
   if(!m.fid&&!m.url)return `<div class="media">${m.t==='zene'?'Zene: a játékmester indítja a hangszórón':m.t==='video'?'A videó még nincs feltöltve':'A fotó még nincs feltöltve'}</div>`;
@@ -309,7 +318,9 @@ function mediaBox(q,revealed){
 /* A médiát csak egyszer építjük fel kérdésenként, hogy egy szavazat ne indítsa újra a lejátszást. */
 async function mountMedia(){
   const slot=document.querySelector('#app .mslot');if(!slot||slot.dataset.filled)return;
-  const q=QS()[S.idx];if(!q||!q.media||slot.dataset.mkey!==q.id)return;
+  const q=QS()[S.idx];if(!q||slot.dataset.mkey!==q.id)return;
+  if(q.songs&&slot.classList.contains('songs')){slot.dataset.filled='1';SONGS.mount(slot,q);warmNext();return;}
+  if(!q.media)return;
   slot.dataset.filled='1';
   const m=q.media;
   const clip=clipOf(q);
@@ -406,12 +417,12 @@ const SPOT=(()=>{
     setTimeout(fail,15000);
   }));
   /* box: a .sp elem (benne .sph helyőrző). clip: {s,e} vagy null. onUpd: állapotfigyelő (szerkesztőnek). */
-  async function mount(box,url,clip,onUpd){
+  async function mount(box,url,clip,onUpd,height){
     const A=await load(),sp=GM.spInfo(url),ph=box.querySelector('.sph');
     if(!sp||!ph||!box.isConnected)return null;
     const P={ctl:null,clip,pos:0,dur:0,paused:true,started:false,ended:false,sawPause:false,enforce:!!clip,preview:false};
     box._sp=P;
-    await new Promise(res=>A.createController(ph,{uri:'spotify:'+sp.kind+':'+sp.id,width:'100%',height:152},c=>{P.ctl=c;res();}));
+    await new Promise(res=>A.createController(ph,{uri:'spotify:'+sp.kind+':'+sp.id,width:'100%',height:height||152},c=>{P.ctl=c;res();}));
     P.ctl.addListener('playback_update',e=>{
       const d=e&&e.data;if(!d)return;
       P.pos=d.position/1000;P.dur=d.duration/1000;P.paused=d.isPaused;
@@ -448,13 +459,79 @@ function spFallback(box,url){
   const m=box.querySelector('.mclip');if(m)m.textContent+=' (tekerd oda kézzel)';
 }
 
+/* Négy Spotify-szám közül kell választani: mindegyik válasznak saját lejátszója van, egyszerre csak egy szól.
+   „Mind a négy sorban”: A, B, C, D részlete egymás után (részlet vége nélkül 20 mp-ig szól egy szám). */
+const SONGS=(()=>{
+  let seq=null;
+  const boxes=slot=>[...slot.querySelectorAll('.song')];
+  const stopSeq=()=>{if(seq){clearTimeout(seq.t);seq=null;}document.querySelectorAll('.song.next').forEach(b=>b.classList.remove('next'));};
+  function pauseAll(slot,except){boxes(slot).forEach(b=>{const P=b._sp;if(b!==except&&P&&P.ctl&&!P.paused)P.ctl.pause();});}
+  async function mount(slot,q){
+    stopSeq();
+    slot.innerHTML=`<div class="songs4">${q.songs.map((s,i)=>{const c=songClip(q,i);return `<div class="song sp" data-i="${i}">
+      <div class="songhd"><span class="l o${i}">${L[i]}</span><b class="slabel">${esc(q.opts&&q.opts[i]||'')}</b><button class="btn soft sbtn" data-act="songplay" data-v="${i}" aria-label="${L[i]} részlet lejátszása">▶</button><button class="btn soft sbtn" data-act="songstop" aria-label="Megállítás">■</button></div>
+      <div class="spwin"><div class="sph"><span class="mload">Betöltés…</span></div></div>
+      <span class="mclip">${c?'Részlet: '+esc(GM.clipText(c)):''}</span><span class="spwarn" hidden>Csak a 30 mp-es előnézet szól.</span></div>`;}).join('')}</div>
+      <div class="mctl songctl"><button class="btn" data-act="songall">▶ Mind a négy sorban</button><button class="btn soft" data-act="songstop">Megállítás</button></div>`;
+    for(const b of boxes(slot)){
+      if(!slot.isConnected)return;
+      const i=+b.dataset.i,url=q.songs[i].url;
+      try{
+        await SPOT.mount(b,url,songClip(q,i),P=>{
+          b.classList.toggle('playing',!P.paused);
+          if(!P.paused)pauseAll(slot,b);
+        },80);
+      }catch(e){
+        const sp=GM.spInfo(url),w=b.querySelector('.spwin');
+        if(sp&&w)w.innerHTML=`<iframe src="https://open.spotify.com/embed/${sp.kind}/${sp.id}" title="${L[i]} lejátszó" allow="autoplay; encrypted-media" loading="eager"></iframe>`;
+        b.querySelectorAll('.sbtn').forEach(x=>x.remove());
+        const m=b.querySelector('.mclip');if(m&&m.textContent)m.textContent+=' (tekerd oda kézzel)';
+      }
+    }
+    mark();
+  }
+  function play(slot,i){
+    const b=boxes(slot)[i],P=b&&b._sp;if(!P)return false;
+    pauseAll(slot,b);SPOT.playClip(P);return true;
+  }
+  function act(a,v,btn){
+    const slot=btn.closest('.mslot.songs');if(!slot)return;
+    if(a==='songplay'){stopSeq();play(slot,+v);return;}
+    if(a==='songstop'){stopSeq();pauseAll(slot,null);return;}
+    if(a==='songall'){
+      stopSeq();pauseAll(slot,null);
+      const q=QS()[S.idx];if(!q||!q.songs)return;
+      const step=i=>{
+        document.querySelectorAll('.song.next').forEach(b=>b.classList.remove('next'));
+        if(!slot.isConnected||i>=4){pauseAll(slot,null);seq=null;return;}
+        const b=boxes(slot)[i];if(b)b.classList.add('next');
+        play(slot,i);
+        const c=songClip(q,i),P=b&&b._sp;
+        let sec=c&&c.e!=null?c.e-(c.s||0):20;
+        if(P&&P.preview)sec=Math.min(sec,20);
+        seq={t:setTimeout(()=>step(i+1),(sec+2)*1000)};
+      };
+      step(0);
+    }
+  }
+  /* Felfedés után a helyes szám kiemelve, a többi halványan. */
+  function mark(){
+    const slot=document.querySelector('#app .mslot.songs');if(!slot)return;
+    const q=QS()[S.idx],res=q&&S.results[q.id],c=res?res.correct:null;
+    boxes(slot).forEach((b,i)=>{b.classList.toggle('win',c!=null&&c===i);b.classList.toggle('dim',c!=null&&c!==i);});
+  }
+  return {mount,act,mark,stop:stopSeq};
+})();
+
 /* Részlet kiválasztása a Tartalom fülön: meghallgatod, és a lejátszás közben megjelölöd a kezdetét és a végét. */
 let CED=null;
-async function clipOpen(qid){
-  const q=(S.custom||[]).find(x=>x.id===qid);if(!q||!q.media||!GM.spInfo(q.media.url)||CED)return;
-  const cur=clipOf(q);
+async function clipOpen(qid,si){
+  const q=(S.custom||[]).find(x=>x.id===qid);if(!q||CED)return;
+  const song=si!=null?q.songs&&q.songs[si]:null,url=song?song.url:q.media&&q.media.url;
+  if(!url||!GM.spInfo(url)||(si!=null&&!song))return;
+  const cur=song?songClip(q,si):clipOf(q);
   const ov=document.createElement('div');ov.className='modal';
-  ov.innerHTML=`<div class="panel mk-panel"><h3 style="font-size:30px;margin:0 0 4px">Zenerészlet</h3><p class="muted" style="margin:0 0 12px">${esc(q.text)}</p>
+  ov.innerHTML=`<div class="panel mk-panel"><h3 style="font-size:30px;margin:0 0 4px">Zenerészlet</h3><p class="muted" style="margin:0 0 12px">${esc(q.text)}${song?' · <b>'+L[si]+' válasz</b>'+(song.label?': '+esc(song.label):''):''}</p>
     <div class="sp cedit"><div class="spwin"><div class="sph"><span class="mload">Lejátszó betöltése…</span></div></div></div>
     <p class="cpos"><b id="cpos">0:00</b> <span class="muted" id="cdur"></span></p>
     <p class="spwarn" id="cwarn" hidden>Ez a lejátszó most csak a 30 mp-es előnézetet adja, mert ebben a böngészőben nincs bejelentkezve Spotify-fiók. Jelentkezz be a lejátszó Bejelentkezés gombjával, és nyisd meg újra ezt az ablakot. A részletet így is elmentheted kézzel beírva.</p>
@@ -462,16 +539,16 @@ async function clipOpen(qid){
     <label class="muted" for="ce">Vége</label><input class="fld cnum" id="ce" placeholder="1:35" value="${esc(cur&&cur.e!=null?GM.mmss(cur.e):'')}"><button class="btn soft" data-act="cnow" data-v="ce">Most</button>
     <button class="btn soft" data-act="ctry">Részlet meghallgatása</button></div>
     <p class="muted" style="margin:4px 0 0">Indítsd el a zenét, és a megfelelő pillanatban érintsd meg a Most gombot. A vége nem kötelező, de nélküle a zene a részlet után is szól tovább.</p>
-    <p class="muted" style="margin:10px 0 0">Hogy a táblázatban is megmaradjon, másold be ezt a linket a kérdés Link oszlopába (vagy írd a részletet egy Részlet nevű oszlopba):</p>
+    <p class="muted" style="margin:10px 0 0">Hogy a táblázatban is megmaradjon, ${song?'másold be ezt a kérdés '+L[si]+' oszlopába:':'másold be ezt a linket a kérdés Link oszlopába (vagy írd a részletet egy Részlet nevű oszlopba):'}</p>
     <div class="row"><input class="fld" id="clink" readonly style="flex:1 1 300px;margin:0"><button class="btn soft" data-act="ccopy">Másolás</button></div>
     <div class="row" style="margin-top:14px"><button class="btn" data-act="csave">Mentés ezen az iPaden</button><button class="btn soft" data-act="ccancel">Mégse</button>${cur?'<button class="btn line" data-act="cdel">Részlet törlése</button>':''}<span class="muted" id="cstat"></span></div></div>`;
   document.body.appendChild(ov);
-  CED={q,ov,P:null};
+  CED={q,ov,P:null,k:song?songKey(q,si):clipKey(q)};
   const $=x=>ov.querySelector(x);
-  const link=()=>{const c=clipRead(true);$('#clink').value=GM.withClip(q.media.url,c||null);};
+  const link=()=>{const c=clipRead(true);$('#clink').value=(song&&song.label?song.label+' ':'')+GM.withClip(url,c||null);};
   ['#cs','#ce'].forEach(x=>$(x).addEventListener('input',link));link();
   try{
-    CED.P=await SPOT.mount($('.cedit'),q.media.url,null,P=>{
+    CED.P=await SPOT.mount($('.cedit'),url,null,P=>{
       if(!CED||CED.ov!==ov)return;
       $('#cpos').textContent=GM.mmss(P.pos);$('#cdur').textContent=P.dur?'/ '+GM.mmss(P.dur):'';
       $('#cwarn').hidden=!P.preview;
@@ -498,7 +575,7 @@ function clipAct(act,v,b){
   if(act==='cdel'||act==='csave'){
     let val='';
     if(act==='csave'){const c=clipRead(false);if(c===null)return;val=c?GM.clipStr(c):'';}
-    S.clips=S.clips||{};S.clips[clipKey(CED.q)]=val;save();clipClose();render();
+    S.clips=S.clips||{};S.clips[CED.k]=val;save();clipClose();render();
     toast(val?'Részlet elmentve ezen az iPaden':'Részlet törölve ezen az iPaden');
   }
 }
@@ -718,7 +795,7 @@ function statusOf(q,all){
   if(q.kind==='pillanat')return GM.moments([q]).length?['fest',B('#ffe9a8','Gábor-pillanat')]:['bad',B('warn','hiányzik a fotó és a mondás')];
   return GM.ready(q)?['ok',B('#cdeedd','játszható')]:['bad',B('warn',q.kind==='kepes'?'hiányzik a kép':'hiányzik a négy válasz')];
 }
-const mediaKey=q=>{const m=q.media;if(!m)return 'none';return m.t||'link';};
+const mediaKey=q=>{const m=q.media;if(q.songs)return 'zene';if(!m)return 'none';return m.t||'link';};
 const locKey=q=>q.loc?'yes':q.locUnknown?'unknown':'none';
 const korRank=k=>{const i=GM.CHAPTERS.indexOf(k);return i<0?99:i;};
 /* A szűrőknek megfelelő sorok, a választott oszlop szerint rendezve. Az eredeti sorszámot is visszaadja. */
@@ -933,7 +1010,14 @@ function locOpen(id){
   if($('#ldel'))$('#ldel').onclick=()=>{const b=$('#ldel');if(!b.dataset.sure){b.dataset.sure='1';b.textContent='Biztos? Érintsd meg újra';return;}run(b,{op:'delete',id:LED.id},'Helyszín törölve');};
 }
 function locClose(){if(LED){LED.ov.remove();LED=null;}}
+function songsCell(q){
+  return 'négy Spotify-szám'+q.songs.map((s,i)=>{const c=songClip(q,i);return S.custom?` <button class="btn soft sm" data-act="cedit" data-v="${esc(q.id)}|${i}">${L[i]}${c?': '+esc(GM.clipText(c)):': részlet'}</button>`:(c?' '+L[i]+': '+esc(GM.clipText(c)):'');}).join('');
+}
 function mediaCell(q){
+  if(q.songs&&!q.test)return songsCell(q)+(q.media?' + '+mediaCellM(q):'');
+  return mediaCellM(q);
+}
+function mediaCellM(q){
   const m=q.media;if(!m)return '';
   const names={foto:'fotó',video:'videó',zene:'zene',link:'link'},out=[];
   if(m.dummy)return esc((names[m.t]||'média')+' (helykitöltő)');
@@ -1044,7 +1128,8 @@ function onClick(b){
   if(act==='mretry'){const box=b.closest('.mfile');box.innerHTML='<span class="mload">Betöltés…</span>';const mq=QS()[S.idx],mm=mq&&mq.media;if(mm&&mm.fids&&mm.fids.length>1&&mm.fid===v)fillShow(box,mm.fids);else fillFile(box,v,mm&&mm.fid===v?mm.mask:'');return;}
   if(act==='mfetch'){fetchMedia(false);return;}
   if(act==='medit'){maskOpen(v);return;}
-  if(act==='cedit'){clipOpen(v);return;}
+  if(act==='cedit'){const p=String(v).split('|');clipOpen(p[0],p[1]!=null?+p[1]:null);return;}
+  if(/^song(play|stop|all)$/.test(act)){SONGS.act(act,v,b);return;}
   if(/^c(now|try|copy|cancel|del|save)$/.test(act)){clipAct(act,v,b);return;}
   if(act==='spplay'){const sp=b.closest('.sp');SPOT.playClip(sp&&sp._sp);return;}
   if(act==='spstop'){const sp=b.closest('.sp'),P=sp&&sp._sp;if(P&&P.ctl)P.ctl.pause();return;}
