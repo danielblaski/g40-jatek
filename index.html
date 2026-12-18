@@ -57,6 +57,12 @@ const diag=()=>lastErr==='peer-unavailable'?'A tévés oldal nem érhető el ezz
 const bar=()=>`<div class="pbar"><span><span class="dot ${online?'ok':''}"></span>${online?'Kapcsolódva':'Kapcsolódás…'}</span><span>${pid?esc(nameOf(pid))+' · '+(st?st.score:0)+' pont':''}</span></div>`;
 const foot=()=>pid?`<button class="pfoot" data-act="switch">Nem ${esc(nameOf(pid))} vagy? Névváltás</button>`:'';
 
+/* Játékmesteri sáv (csak Dani kapja meg): két félidő, mindkettőnek saját csíkja. */
+function prog(p){
+  const h1=p.half,h2=Math.max(0,p.total-p.half),d1=Math.min(p.done,h1),d2=Math.max(0,p.done-h1);
+  const row=(t,d,n)=>`<div class="pgrow"><span>${t}</span><span>${d} / ${n}</span></div><div class="pgbar"><i style="width:${n?Math.round(100*d/n):0}%"></i></div>`;
+  return `<div class="pgbox">${row('1. félidő',d1,h1)}${row('2. félidő',d2,h2)}<div class="pgrow pgsmall"><span>Lezárt korszakok: ${p.closed} / ${p.kors}</span><span>Összesen ${p.done} / ${p.total}</span></div></div>`;
+}
 function render(){
   const app=document.getElementById('app');
   if(!room){app.innerHTML=`<div class="big">Hiányzik a játékkód</div><p>Olvasd be újra a tévén látható QR-kódot.</p>`;return;}
@@ -67,6 +73,7 @@ function render(){
   }
   if(!st){app.innerHTML=bar()+`<div class="big">Egy pillanat…</div><p style="opacity:.85">Kapcsolódás a tévéhez.</p>`+(Date.now()-t0>12000?`<div class="pnote">${diag()}</div>`:'')+foot();return;}
   let h=bar();
+  if(st.prog&&st.phase!=='lobby')h+=prog(st.prog);
   if(st.phase==='lobby')h+=`<div class="big">Szia, ${esc(nameOf(pid))}!</div><div class="pnote">Csatlakoztál. A játék hamarosan indul, ezt a képernyőt hagyd nyitva.</div>`;
   else if(st.phase==='chapter')h+=`<p class="eyebrow">${st.n}. kérdés jön a ${st.total}-ből</p><div class="big" style="text-transform:uppercase;font-size:72px">${esc(st.ch||'Új fejezet')}</div><div class="pnote">Mindjárt jön a következő kérdés.</div>`;
   else if(st.phase==='close')h+=`<p class="eyebrow">Korszak vége: ${esc(st.ch)}</p><div class="big">${st.mine?'Te vagy a korszak bajnoka!':'Nézd a tévét!'}</div>`+

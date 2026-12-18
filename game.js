@@ -280,6 +280,72 @@
     return list.map((q, i) => [q, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map((x) => x[0]);
   }
 
+  /* ---------- Időgép: kevert, kiegyensúlyozott sorrend ----------
+     Az első félidőben minden korszak keverve jön. A második félidőben a korszakok véletlen sorrendben,
+     egyenként lezárulnak (a 0,5-ös ponttól a végéig egyenletesen elosztva), és mindegyik lezárásakor jön a korszakzáró.
+     Közben lehetőleg nem jön egymás után ugyanaz a korszak, ugyanaz a mesélő vagy ugyanaz a feladattípus.
+     list: játszható feladatok; rnd: véletlenszám-forrás (alapból Math.random). Visszaad: a feladatok új sorrendben. */
+  function timeline(list, rnd) {
+    rnd = rnd || Math.random;
+    const items = (list || []).slice(), N = items.length;
+    if (N < 2) return items;
+    const korOf = (q) => (CHAPTERS.includes(q.kor) ? q.kor : '~');
+    const groups = {};
+    items.forEach((q) => (groups[korOf(q)] = groups[korOf(q)] || []).push(q));
+    const kors = Object.keys(groups).filter((k) => k !== '~');
+    for (let i = kors.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [kors[i], kors[j]] = [kors[j], kors[i]]; }
+    /* Határidők: hányadik feladatig kell a korszaknak elfogynia. Ha egy korszak túl nagy a helyéhez, kitolódik. */
+    const dl = {};
+    let cum = 0, prev = 0;
+    kors.forEach((k, i) => {
+      cum += groups[k].length;
+      const target = Math.round(N * (0.5 + (0.5 * (i + 1)) / kors.length));
+      dl[k] = Math.min(N, Math.max(target, cum, prev));
+      prev = dl[k];
+    });
+    if (groups['~']) dl['~'] = N;
+    const keys = Object.keys(groups).sort((a, b) => dl[a] - dl[b]);
+    const left = {};
+    keys.forEach((k) => (left[k] = groups[k].slice()));
+    const out = [];
+    const teller = (q) => norm(q.author);
+    for (let t = 0; t < N; t++) {
+      /* Kényszer: ha a legkorábbi határidejű korszakoknak épp annyi feladata maradt, ahány hely, csak közülük lehet választani. */
+      let allowed = keys.filter((k) => left[k].length);
+      let need = 0;
+      for (const k of keys) {
+        if (!left[k].length) continue;
+        need += left[k].length;
+        if (need >= dl[k] - t) { allowed = keys.slice(0, keys.indexOf(k) + 1).filter((x) => left[x].length); break; }
+      }
+      const p1 = out[t - 1], p2 = out[t - 2];
+      const cands = [];
+      allowed.forEach((k) => {
+        const urg = left[k].length / Math.max(1, dl[k] - t);
+        /* A korszak utolsó feladata ne fogyjon el jóval a határideje előtt, hogy a lezárás a helyén legyen. */
+        const hold = k !== '~' && left[k].length === 1 && t < dl[k] - 3 ? 0.05 : 1;
+        left[k].forEach((q) => {
+          let w = urg * hold / left[k].length;
+          if (p1 && korOf(p1) === k) w *= 0.15;
+          if (p1 && teller(p1) && teller(p1) === teller(q)) w *= 0.08;
+          if (p2 && teller(p2) && teller(p2) === teller(q)) w *= 0.4;
+          if (p1 && p1.kind === q.kind) w *= 0.35;
+          cands.push([q, k, w]);
+        });
+      });
+      let total = cands.reduce((s, c) => s + c[2], 0), r = rnd() * total, pick = cands[cands.length - 1];
+      for (const c of cands) { r -= c[2]; if (r <= 0) { pick = c; break; } }
+      out.push(pick[0]);
+      left[pick[1]].splice(left[pick[1]].indexOf(pick[0]), 1);
+    }
+    return out;
+  }
+  /* A korszakok, amelyek az i-edik feladattal lezárulnak (ez volt az utolsó feladatuk). */
+  const closesAt = (qs, i) => {
+    const q = qs[i];
+    return q && CHAPTERS.includes(q.kor) && !qs.slice(i + 1).some((x) => x.kor === q.kor) ? q.kor : null;
+  };
+
   /* ---------- ünnepi pillanatok ----------
      Korszakzáró fotó (zaro) és Gábor-pillanat (pillanat): nem kérdések, a táblázatból jönnek, a játék közben jelennek meg. */
   const KOR_NAME = { 'baba': 'baba', 'kisgyerek': 'kisgyerek', 'tini': 'tini', 'fiatal felnott': 'fiatal felnőtt', 'ferj': 'férj', 'apuka': 'apuka' };
@@ -292,6 +358,8 @@
   const closeLine = (k) => CLOSE_LINE[k] || 'Ezt is túléltük!';
   /* Egy korszak záró fotója: az első ilyen sor a táblázatban, amelyhez fotó tartozik. */
   const closeOf = (all, kor) => (all || []).find((x) => x.kind === 'zaro' && x.kor === kor && x.media && x.media.fid) || null;
+  /* Egy korszak összes záró fotója: ha több van, a plakáton diavetítésként mennek egymás után. */
+  const closesOf = (all, kor) => (all || []).filter((x) => x.kind === 'zaro' && x.kor === kor && x.media && x.media.fid);
   const moments = (all) => (all || []).filter((x) => x.kind === 'pillanat' && ((x.media && x.media.fid) || x.text));
 
   /* A korszak bajnoka: aki a korszak kérdéseiből a legtöbb pontot szerezte (holtversenynél többen). */
@@ -341,7 +409,7 @@
   /* Kiszámítható, de a valóditól független helyes betű, hogy a betű helye se áruljon el semmit. */
   const hash = (s) => { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
   function dummy(all) {
-    const list = all || [], order = playable(list);
+    const list = all || [];
     let mi = 0;
     return list.map((q) => {
       const d = { id: 't-' + q.id, author: q.author, kind: q.kind, cat: q.cat, kor: q.kor, test: true };
@@ -354,8 +422,7 @@
       const k = korName(q.kor) || 'ráadás', med = q.media ? ' ' + (MEDIA_NAME[q.media.t] || 'médiával') : '';
       if (q.kind === 'zaro') { d.text = ''; return d; }
       if (q.kind === 'pillanat') { if (!moments([q]).length) { d.text = ''; return d; } mi++; d.text = 'Gábor-pillanat helye (' + mi + '.): egy fotó és egy mondás'; return d; }
-      const n = order.indexOf(q) + 1;
-      d.text = (n ? n + '. feladat' : 'Feladat') + ' · ' + k + ' · ' + (KIND_NAME[q.kind] || 'kérdés') + med;
+      d.text = 'Feladat · ' + k + ' · ' + (KIND_NAME[q.kind] || 'kérdés') + med;
       if (q.opts) d.opts = ['A válasz', 'B válasz', 'C válasz', 'D válasz'];
       if (q.kind === 'abcd' && q.correct != null) d.correct = hash(q.id) % 4;
       if (q.story) d.story = 'Itt jönne a sztori, ha élesben játszanánk.';
@@ -373,6 +440,6 @@
     { id: 's5', author: 'Ági', kind: 'kihivas', cat: 'találós', kor: 'apuka', text: 'Mutasd be 30 másodpercben a kedvenc filmkarakteredet!', to: 'Dani', sample: true },
   ];
 
-  const api = { dummy, korName, closeLine, closeOf, moments, champions, champTitle, streak, experts, setLocs, PROJ, pin, LOC_BASE, driveId, ytInfo, spInfo, parseClip, clipText, clipStr, withClip, mmss, LOCS, locByName, visited, CHAPTERS, PLAYERS, norm, playerByName, ready, roles, performers, correctOf, autoRight, pointsFor, scoreboard, importRows, importTable, parseTSV, playable, SAMPLE };
+  const api = { dummy, timeline, closesAt, closesOf, korName, closeLine, closeOf, moments, champions, champTitle, streak, experts, setLocs, PROJ, pin, LOC_BASE, driveId, ytInfo, spInfo, parseClip, clipText, clipStr, withClip, mmss, LOCS, locByName, visited, CHAPTERS, PLAYERS, norm, playerByName, ready, roles, performers, correctOf, autoRight, pointsFor, scoreboard, importRows, importTable, parseTSV, playable, SAMPLE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.GAME = api;
 })(typeof window !== 'undefined' ? window : globalThis);

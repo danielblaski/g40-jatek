@@ -54,9 +54,21 @@ save();
 /* Próbajátékban (S.test) a valódi kérdéssor álszöveges másolatával megy a játék. */
 let DUMMY=null,DUMMYOF=undefined;
 const SRC=()=>{const real=S.custom||GM.SAMPLE;if(!S.test)return real;if(DUMMYOF!==real){DUMMYOF=real;DUMMY=GM.dummy(real);}return DUMMY;};
-const QS=()=>PVON?[PV.q]:GM.playable(SRC());
-const PROG=['idx','phase','results','votes','mshown','mlast','closeKor','moment'];
-const freshProg=()=>({idx:0,phase:'chapter',results:{},votes:{},mshown:[],mlast:null,closeKor:null,moment:null});
+/* Sorrend. Időgép (alapértelmezés): játékonként egyszer sorsolt, kevert idővonal, amely elmentődik (S.order), így a Vissza és az újratöltés is működik.
+   Kronologikus: a régi, korszakonkénti sorrend. Ha a kérdéssor megváltozik, a már lejátszott eleje marad, a többi újra sorsolódik. */
+const TL=()=>S.tl!=='kron';
+function ordered(){
+  const base=GM.playable(SRC());if(!TL())return base;
+  const by=new Map(base.map(q=>[q.id,q]));let ids=S.order;
+  if(!Array.isArray(ids)||ids.length!==base.length||!ids.every(id=>by.has(id))){
+    const done=(Array.isArray(ids)?ids:[]).slice(0,S.idx).filter(id=>by.has(id));
+    ids=done.concat(GM.timeline(base.filter(q=>!done.includes(q.id))).map(q=>q.id));S.order=ids;
+  }
+  return ids.map(id=>by.get(id));
+}
+const QS=()=>PVON?[PV.q]:ordered();
+const PROG=['idx','phase','results','votes','mshown','mlast','closeKor','moment','order'];
+const freshProg=()=>({idx:0,phase:'chapter',results:{},votes:{},mshown:[],mlast:null,closeKor:null,moment:null,order:null});
 /* Próbajáték be/ki: a valódi játék állása félre kerül, kilépéskor visszajön. */
 function setTest(on){
   if(!!S.test===on)return;
@@ -105,6 +117,12 @@ function onMsg(k,m){
     else H.send(k,stateFor(pid));
   }
 }
+/* Csak a játékmester (Dani) telefonján: hol tart a játék. Az első félidő a feladatok első fele, utána jönnek a korszakzárók. */
+function progOf(qs){
+  const total=qs.length,cur=qs[S.idx],done=Math.min(total,S.idx+(cur&&S.results[cur.id]?1:0)),half=Math.ceil(total/2);
+  const kors=new Set(qs.map(x=>x.kor).filter(k=>GM.CHAPTERS.includes(k))).size,closed=qs.slice(0,done).filter((x,i)=>GM.closesAt(qs,i)).length;
+  return {done,total,half,kors,closed};
+}
 function roleOf(pid,q){
   if(S.off[pid])return 'off';
   const r=GM.roles(q,S.off);
@@ -115,11 +133,12 @@ function roleOf(pid,q){
 }
 function stateFor(pid){
   const qs=QS(),q=qs[S.idx],sc=GM.scoreboard(qs,S.results,S.off),base={t:'s',score:sc[pid]||0,off:!!S.off[pid],me:pid};
+  if(pid==='dani'&&!PVON)base.prog=progOf(qs);
   if(S.screen!=='play')return {...base,phase:'lobby'};
   if(S.phase==='close'){const c=GM.champions(qs,S.results,S.off,S.closeKor);return {...base,phase:'close',ch:GM.korName(S.closeKor),champ:c.ids.map(id=>PLAYERS.find(p=>p.id===id).name),title:GM.champTitle(S.closeKor,c.ids),mine:c.ids.includes(pid)};}
   if(S.phase==='moment')return {...base,phase:'moment'};
   if(!q)return {...base,phase:'end'};
-  if(S.phase==='chapter')return {...base,phase:'chapter',ch:GM.korName(q.kor),n:S.idx+1,total:qs.length};
+  if(S.phase==='chapter')return {...base,phase:'chapter',ch:TL()?'Időgép':GM.korName(q.kor),n:S.idx+1,total:qs.length};
   const r=GM.roles(q,S.off),votes=S.votes[q.id]||{},res=S.results[q.id];
   const voters=r.tippers.map(p=>p.id).concat(r.secret?[r.secret]:[]);
   const out={...base,phase:res?'reveal':'q',n:S.idx+1,total:qs.length,q:{text:q.text,opts:q.opts||null,kind:q.kind},role:roleOf(pid,q),
@@ -502,10 +521,19 @@ function setApp(app,html){
 }
 function head(q,qs){
   const ch=GM.CHAPTERS.indexOf(q.kor);
-  return `<div class="row" style="justify-content:space-between"><div class="row"><span class="eyebrow">${ch>=0?(ch+1)+'. fejezet: '+esc(GM.korName(q.kor)):'Ráadás'}</span><span class="badge">${esc(q.cat||'kérdés')}</span>${q.sample?'<span class="badge" style="background:#e6defa;color:#4a2f96">minta</span>':''}${q.test?'<span class="badge testb">próba</span>':''}</div><span class="muted">${PVON?'előnézet':(S.idx+1)+' / '+qs.length}</span></div>`;
+  return `<div class="row" style="justify-content:space-between"><div class="row"><span class="eyebrow">${TL()?(ch>=0?'Időugrás: '+esc(GM.korName(q.kor)):'Ráadás'):ch>=0?(ch+1)+'. fejezet: '+esc(GM.korName(q.kor)):'Ráadás'}</span><span class="badge">${esc(q.cat||'kérdés')}</span>${q.sample?'<span class="badge" style="background:#e6defa;color:#4a2f96">minta</span>':''}${q.test?'<span class="badge testb">próba</span>':''}</div><span class="muted">${PVON?'előnézet':(S.idx+1)+' / '+qs.length}</span></div>`;
 }
 function play(qs){
   const q=qs[S.idx],res=S.results[q.id],r=GM.roles(q,S.off),a=r.teller;
+  if(S.phase==='chapter'&&TL()){
+    const nk=new Set(qs.map(x=>x.kor).filter(k=>GM.CHAPTERS.includes(k))).size,done=qs.slice(0,S.idx).filter((x,i)=>GM.closesAt(qs,i)).length;
+    return `<div class="grid2"><div class="panel"><p class="eyebrow">${qs.length} feladat, ${nk} korszak, összekeverve</p>
+      <h1 style="font-size:clamp(64px,10vw,140px);margin:6px 0 10px;text-transform:uppercase">Időgép</h1>
+      <p class="muted" style="font-size:20px">${S.idx?`${S.idx+1}. feladat jön. Eddig ${done} korszak zárult le.`:'Az évek összevissza jönnek. A játék második felében a korszakok egyenként lezárulnak, mindegyik a saját bajnokával.'}</p>
+      <div class="row" style="margin-top:18px"><button class="btn big" data-act="begin">${S.idx?'Folytatás':'Kezdjük'}</button>${S.idx>0?'<button class="btn soft" data-act="prev">Vissza</button>':''}</div>
+      <h2 style="font-size:32px;margin:30px 0 12px">Állás</h2>${lbBlock(5)}</div>
+      <div class="panel" style="box-shadow:8px 8px 0 var(--sun)"><h2 style="font-size:36px;margin:0 0 14px">${mapTitle()}</h2>${mapBlock()}</div></div>`;
+  }
   if(S.phase==='chapter'){
     const n=qs.filter(x=>x.kor===q.kor).length;
     return `<div class="grid2"><div class="panel"><p class="eyebrow">${GM.CHAPTERS.indexOf(q.kor)>=0?(GM.CHAPTERS.indexOf(q.kor)+1)+'. fejezet a '+GM.CHAPTERS.length+'-ből':'Ráadás'}</p>
@@ -581,16 +609,17 @@ function expertBlock(qs){
 /* A felirat szavai egyenként érkeznek, mint egy filmplakáton. */
 const posterText=t=>String(t).split(/\s+/).filter(Boolean).map((w,i)=>`<span style="--i:${i}">${esc(w)}</span>`).join(' ');
 function closing(qs){
-  const kor=S.closeKor,z=S.test?null:GM.closeOf(S.custom||[],kor),c=GM.champions(qs,S.results,S.off,kor),n=GM.CHAPTERS.indexOf(kor)+1;
+  const kor=S.closeKor,zs=S.test?[]:GM.closesOf(S.custom||[],kor),z=zs[0]||null,c=GM.champions(qs,S.results,S.off,kor);
+  const osd=TL()?`${qs.slice(0,S.idx).filter((x,i)=>GM.closesAt(qs,i)).length} / ${new Set(qs.map(x=>x.kor).filter(k=>GM.CHAPTERS.includes(k))).size}`:`${GM.CHAPTERS.indexOf(kor)+1} / ${GM.CHAPTERS.length}`;
   const names=c.ids.map(id=>esc(PLAYERS.find(p=>p.id===id).name)).join(', ');
   const last=S.idx>=qs.length;
   return `<div class="closing" data-pkey="${esc('close-'+kor)}">
-    <div class="poster${z?'':' nophoto'}"${z?` data-fid="${esc(z.media.fid)}"`:''}>${z?'<div class="pbg"></div><img alt="">':''}
-      <div class="osd"><span>■ STOP</span><span>${n} / ${GM.CHAPTERS.length}</span></div>
+    <div class="poster${z?'':' nophoto'}"${z?` data-fid="${esc(z.media.fid)}" data-fids="${esc(zs.map(x=>x.media.fid).join(','))}"`:''}>${z?'<div class="pbg"></div><img alt="">':''}
+      <div class="osd"><span>■ STOP</span><span>${osd}</span></div>
       <div class="cap"><p class="ptag">Korszak vége: ${esc(GM.korName(kor))}</p><h1 class="pcap">${posterText(z&&z.text?z.text:GM.closeLine(kor))}</h1></div></div>
     <div class="champ panel"><div><p class="eyebrow">A korszak bajnoka</p>
       ${c.ids.length?`<h2 class="cname">${names}</h2><p class="ctitle">${esc(GM.champTitle(kor,c.ids))}</p><p class="muted" style="margin:0">${c.pts} pont ebben a korszakban</p>`:`<p class="ctitle">${esc(GM.champTitle(kor,c.ids))}</p>`}</div>
-      <div class="row"><button class="btn big" data-act="next">${last?'Végeredmény':'Jöhet a következő korszak'}</button><button class="btn soft" data-act="prev">Vissza</button></div></div></div>`;
+      <div class="row"><button class="btn big" data-act="next">${last?'Végeredmény':TL()?'Tovább az időgéppel':'Jöhet a következő korszak'}</button><button class="btn soft" data-act="prev">Vissza</button></div></div></div>`;
 }
 function moment(){
   const m=GM.moments(S.test?SRC():S.custom||[]).find(x=>x.id===S.moment);
@@ -609,6 +638,11 @@ async function mountPoster(){
     if(!/^image\//.test(r.mime))throw new Error('nem kép');
     const im=box.querySelector('img');im.src=r.u;const bg=box.querySelector('.pbg');if(bg)bg.style.backgroundImage=`url("${r.u}")`;
     box.classList.add('ready');
+    /* Ha a korszakhoz több záró fotó van, 5 másodpercenként váltják egymást. */
+    const ids=(box.dataset.fids||'').split(',').filter(Boolean);if(ids.length<2)return;
+    const urls=[r.u];for(const id of ids.slice(1)){try{const x=await MEDIA.url(id);if(/^image\//.test(x.mime))urls.push(x.u);}catch(e){}}
+    if(urls.length<2||!box.isConnected)return;
+    let i=0;const tick=setInterval(()=>{if(!box.isConnected){clearInterval(tick);return;}i=(i+1)%urls.length;im.src=urls[i];if(bg)bg.style.backgroundImage=`url("${urls[i]}")`;},5000);
   }catch(e){if(box.isConnected){box.classList.add('nophoto');box.querySelectorAll('img,.pbg').forEach(x=>x.remove());}}
 }
 /* Gábor-pillanat sorsolása két kérdés között. Úgy, hogy a játék végéig nagyjából mind sorra kerüljön, de legalább 3 kérdés teljen el kettő között. */
@@ -645,6 +679,7 @@ function content(qs){
   return `<div class="panel"><h2 style="font-size:40px;margin:0 0 6px">${all.length} feladat, ebből ${qs.length} játszható</h2>
     <div class="testbox row" style="justify-content:space-between"><span>${S.test?'<b>Próbajáték fut.</b> A lista is álszöveget mutat, hogy a valódi kérdések véletlenül se kerüljenek a tévére. Kilépés után újra a valódi tartalom látszik.':'<b>Próbajáték:</b> ugyanez a kérdéssor álszöveggel, fotók nélkül, hogy egy kis csapat végigpróbálhassa a játékmenetet.'}</span><span class="row">${S.test?'<button class="btn" data-act="testgo">Próbajáték folytatása</button>':'<button class="btn" data-act="testgo">Próbajáték indítása</button>'}${S.test?'<button class="btn line" data-act="testoff">Kilépés</button>':''}</span></div>
     <p class="muted" style="margin:0 0 14px">${S.custom?'A táblázatból betöltött tartalom, csak ezen az iPaden van elmentve.':'Mintakérdések. A saját kérdések nem kerülnek fel az internetre, csak ide kell beilleszteni őket.'}</p>
+    ${tlPanel(qs)}
     ${tfBar(all)}
     <div class="scroll"><table class="qtable"><thead><tr>${TCOLS.map(([k,t])=>`<th><button class="thsort${tf().sort===k?' on':''}" data-act="tfsort" data-v="${k}">${t}${tf().sort===k?(tf().dir>0?' ▲':' ▼'):''}</button></th>`).join('')}<th>Előnézet</th></tr></thead><tbody id="qbody">${tfBody(all)}</tbody></table></div></div>
     <div class="panel" style="margin-top:20px"><div class="row" style="justify-content:space-between"><h3 style="font-size:30px;margin:0">${GM.LOCS.length} helyszín</h3><button class="btn" data-act="ledit" data-v="">Új helyszín</button></div>
@@ -678,7 +713,7 @@ function statusOf(q,all){
   }
   if(q.kind==='zaro'){
     if(!(q.media&&q.media.fid&&q.kor))return ['bad',B('warn','hiányzik '+(q.kor?'a fotó':'a korszak'))];
-    return GM.closeOf(all,q.kor)===q?['fest',B('#ffe9a8','korszakzáró fotó')]:['bad',B('warn','ehhez a korszakhoz már van korszakzáró')];
+    const zn=GM.closesOf(all,q.kor).length;return ['fest',B('#ffe9a8',zn>1?'korszakzáró fotó ('+zn+' fotós diavetítés)':'korszakzáró fotó')];
   }
   if(q.kind==='pillanat')return GM.moments([q]).length?['fest',B('#ffe9a8','Gábor-pillanat')]:['bad',B('warn','hiányzik a fotó és a mondás')];
   return GM.ready(q)?['ok',B('#cdeedd','játszható')]:['bad',B('warn',q.kind==='kepes'?'hiányzik a kép':'hiányzik a négy válasz')];
@@ -731,7 +766,21 @@ function tfRefresh(full){
   if(on!==!!cl)render();
 }
 document.addEventListener('input',e=>{const k=e.target&&e.target.dataset&&e.target.dataset.tf;if(!k)return;tf()[k]=e.target.value;save();tfRefresh(false);});
-function contentAct(act,v){
+/* Játékmenet: Időgép vagy kronologikus sorrend, és a sorsolt idővonal áttekintése. */
+const KOR_COLOR={'baba':'#ffb3c7','kisgyerek':'#ffd36b','tini':'#8fd3ff','fiatal felnott':'#9be7a8','ferj':'#c9a7ff','apuka':'#ff9a6b'};
+function tlPanel(qs){
+  const started=S.idx>0||Object.keys(S.results).length>0;
+  const cells=qs.map((q,i)=>{const ck=GM.closesAt(qs,i),a=GM.playerByName(q.author);
+    return `<span class="tlc${i<S.idx?' done':''}" style="background:${KOR_COLOR[q.kor]||'#ddd'}" title="${i+1}. ${esc(GM.korName(q.kor)||'ráadás')} · ${esc(a?a.name:q.author||'?')} · ${esc(q.cat||q.kind)}">${esc((a?a.name:q.author||'?').slice(0,2))}</span>${ck?`<span class="tlz" title="Korszakzáró: ${esc(GM.korName(ck))}">★</span>`:''}`;}).join('');
+  const legend=GM.CHAPTERS.filter(k=>qs.some(q=>q.kor===k)).map(k=>`<span class="tll"><i style="background:${KOR_COLOR[k]}"></i>${esc(GM.korName(k))} (${qs.filter(q=>q.kor===k).length})</span>`).join('');
+  return `<div class="tlbox"><div class="row" style="justify-content:space-between"><b>Játékmenet: ${TL()?'Időgép (kevert)':'kronologikus'}</b>
+    <span class="row">${TL()?`<button class="btn soft sm" data-act="tlnew">${started?'A hátralévő rész újrasorsolása':'Új sorsolás'}</button>`:''}<button class="btn line sm" data-act="tlmode">${TL()?'Kronologikus sorrend':'Időgép bekapcsolása'}</button></span></div>
+    ${TL()?'<p class="muted" style="margin:6px 0 8px">Az első félidőben minden korszak keverve jön, a másodikban egyenként lezárulnak (★). Egymás után lehetőleg nem jön ugyanaz a mesélő, korszak vagy feladattípus. A cellákban a mesélő nevének eleje áll, érintésre a részletek.</p>':'<p class="muted" style="margin:6px 0 8px">A korszakok sorban jönnek, babától apukáig, a táblázat sorrendjében.</p>'}
+    <div class="tlstrip">${cells}</div><div class="row" style="gap:12px;margin-top:6px">${legend}</div></div>`;
+}
+function contentAct(act,v,b){
+  if(act==='tlmode'){if((S.idx>0||Object.keys(S.results).length)&&b&&!b.dataset.sure){b.dataset.sure='1';b.textContent='Biztos? A játék elölről indul';return;}S.tl=TL()?'kron':'idogep';S.order=null;S.idx=0;S.phase='chapter';S.results={};S.votes={};S.mshown=[];S.mlast=null;save();render();toast('A játék az elejére állt.');return;}
+  if(act==='tlnew'){if(Array.isArray(S.order))S.order=S.order.slice(0,S.idx).concat(['?']);save();render();return;}
   if(act==='tfsort'){const f=tf();if(f.sort===v)f.dir=-f.dir;else{f.sort=v;f.dir=1;}save();render();return;}
   if(act==='tfclear'){S.tf={...TF0,sort:tf().sort,dir:tf().dir};save();render();return;}
   if(act==='pvopen')pvOpen(v);
@@ -740,7 +789,7 @@ function contentAct(act,v){
 /* ---------- előnézet ---------- */
 /* Előnézhető: a játszható feladat, az érvényes korszakzáró fotó és a Gábor-pillanat. */
 function pvOk(q,all){
-  if(q.kind==='zaro')return !!q.kor&&GM.CHAPTERS.includes(q.kor)&&(q.test||GM.closeOf(all,q.kor)===q);
+  if(q.kind==='zaro')return !!q.kor&&GM.CHAPTERS.includes(q.kor)&&(q.test||!!(q.media&&q.media.fid));
   if(q.kind==='pillanat')return GM.moments([q]).length>0;
   return GM.ready(q);
 }
@@ -968,7 +1017,7 @@ async function sync(b){
     if(!d||!d.ok)throw new Error((d&&d.error)||'A táblázat elutasította a kérést.');
     if(Array.isArray(d.locs)){S.locs=d.locs;GM.setLocs(d.locs);}
     const out=GM.importTable(d.rows);
-    S.custom=out;S.idx=0;S.phase='chapter';S.results={};S.votes={};S.mshown=[];S.mlast=null;if(S.test)S.realProg=null;
+    S.custom=out;S.idx=0;S.phase='chapter';S.results={};S.votes={};S.mshown=[];S.mlast=null;S.order=null;if(S.test)S.realProg=null;
     const n=new Date();S.syncAt=n.toLocaleDateString('hu-HU')+' '+n.toLocaleTimeString('hu-HU',{hour:'2-digit',minute:'2-digit'});
     toast(out.length+' feladat letöltve, ebből '+GM.playable(out).length+' játszható');
   }catch(err){toast(err&&err.message==='Failed to fetch'?'Nem érem el a táblázatot. Van internet?':(err.message||'Nem sikerült a frissítés.'));}
@@ -983,7 +1032,7 @@ function startTimer(sec){clearInterval(timer);tLeft=sec;showTimer();timer=setInt
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b||b.disabled)return;
   if(PV&&pvAct(b.dataset.act,b.dataset.v))return;
-  if(/^(pv|tf)/.test(b.dataset.act)){contentAct(b.dataset.act,b.dataset.v);return;}
+  if(/^(pv|tf|tl)/.test(b.dataset.act)){contentAct(b.dataset.act,b.dataset.v,b);return;}
   pvRun(()=>onClick(b));
 });
 function onClick(b){
@@ -1003,7 +1052,7 @@ function onClick(b){
   if(act==='mcancel'){maskClose();return;}
   if(act==='msave'){maskSave(b);return;}
   if(act==='sync'){sync(b);return;}
-  if(act==='reset'){if(!armed){armed=true;b.textContent='Biztos? Érintsd meg újra';return;}armed=false;S.idx=0;S.phase='chapter';S.results={};S.votes={};S.mshown=[];S.mlast=null;S.screen='home';}
+  if(act==='reset'){if(!armed){armed=true;b.textContent='Biztos? Érintsd meg újra';return;}armed=false;S.idx=0;S.phase='chapter';S.results={};S.votes={};S.mshown=[];S.mlast=null;S.order=null;S.screen='home';}
   else armed=false;
   if(act==='teston'){setTest(true);}
   if(act==='testgo'){setTest(true);S.screen='play';window.scrollTo&&window.scrollTo(0,0);}
@@ -1021,25 +1070,26 @@ function onClick(b){
   if(act==='none'&&r)r.right=[];
   if(act==='pts'&&q&&q.kind==='kihivas'){S.results[q.id]={pts:+v,who:GM.performers(q,r).slice()};}
   if(act==='perf'&&q&&q.kind==='kihivas'){const w=GM.performers(q,r).slice(),i=w.indexOf(v);if(i>=0)w.splice(i,1);else w.push(v);S.results[q.id]={pts:r?r.pts:null,who:w};}
-  if(act==='next'&&S.phase==='close'){S.phase='chapter';if(S.idx>=qs.length)G40.confetti(140);window.scrollTo&&window.scrollTo(0,0);}
+  if(act==='next'&&S.phase==='close'){S.phase=TL()&&S.idx<qs.length?'q':'chapter';if(S.idx>=qs.length)G40.confetti(140);window.scrollTo&&window.scrollTo(0,0);}
   else if(act==='next'&&S.phase==='moment'){S.phase='q';S.moment=null;window.scrollTo&&window.scrollTo(0,0);}
   else if(act==='next'&&q){
     if(q.kind==='kihivas'&&!S.results[q.id])S.results[q.id]={pts:0,who:GM.performers(q)};
     S.idx++;const nq=qs[S.idx];
     /* Korszak vége: előbb a korszakzáró képernyő jön, utána az új fejezet (vagy a végeredmény). */
-    if((!nq||nq.kor!==q.kor)&&GM.CHAPTERS.includes(q.kor)){S.phase='close';S.closeKor=q.kor;sfx('fanfare');G40.confetti(160);}
-    else{S.phase=nq&&nq.kor!==q.kor?'chapter':'q';if(!nq)G40.confetti(140);if(S.phase==='q'){maybeMoment(qs);if(S.phase==='moment')sfx('ding');}}
+    const ck=GM.closesAt(qs,S.idx-1);
+    if(ck){S.phase='close';S.closeKor=ck;sfx('fanfare');G40.confetti(160);}
+    else{S.phase=!TL()&&nq&&nq.kor!==q.kor?'chapter':'q';if(!nq)G40.confetti(140);if(S.phase==='q'){maybeMoment(qs);if(S.phase==='moment')sfx('ding');}}
     clearInterval(timer);timer=null;tLeft=0;
     window.scrollTo&&window.scrollTo(0,0);
   }
   if(act==='prev'){
     if(S.phase==='close'||S.phase==='moment'){S.idx=Math.max(0,S.idx-1);S.phase='q';S.moment=null;}
     else if(S.idx>=qs.length){S.idx=qs.length-1;S.phase='q';}
-    else if(S.phase==='q'){const pr=qs[S.idx-1];if(!pr||pr.kor!==q.kor)S.phase='chapter';else S.idx--;}
+    else if(S.phase==='q'){const pr=qs[S.idx-1];if(!pr||(!TL()&&pr.kor!==q.kor))S.phase='chapter';else S.idx--;}
     else if(S.idx>0){S.idx--;S.phase='q';}
   }
-  if(act==='import'){try{const out=GM.importRows(document.getElementById('paste').value);S.custom=out;S.idx=0;S.phase='chapter';S.results={};S.votes={};S.mshown=[];S.mlast=null;if(S.test)S.realProg=null;toast(out.length+' feladat beolvasva, ebből '+GM.playable(out).length+' játszható');}catch(err){toast(err.message);return;}}
-  if(act==='sample'){S.custom=null;S.idx=0;S.phase='chapter';S.results={};S.votes={};S.mshown=[];S.mlast=null;if(S.test)S.realProg=null;}
+  if(act==='import'){try{const out=GM.importRows(document.getElementById('paste').value);S.custom=out;S.idx=0;S.phase='chapter';S.results={};S.votes={};S.mshown=[];S.mlast=null;S.order=null;if(S.test)S.realProg=null;toast(out.length+' feladat beolvasva, ebből '+GM.playable(out).length+' játszható');}catch(err){toast(err.message);return;}}
+  if(act==='sample'){S.custom=null;S.idx=0;S.phase='chapter';S.results={};S.votes={};S.mshown=[];S.mlast=null;S.order=null;if(S.test)S.realProg=null;}
   render();push();
 }
 try{if(navigator.wakeLock)navigator.wakeLock.request('screen').catch(()=>{});}catch(e){}
